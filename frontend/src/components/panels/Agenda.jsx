@@ -32,6 +32,8 @@ import {
   deleteAppointments,
   getAppointmentPackageInfo,
   listAppointments,
+  listPackageOutcomes,
+  setPackageOutcome,
   listSeriesFrom,
   rescheduleAppointment,
   updateAppointmentDetails,
@@ -94,6 +96,16 @@ import { usePatient } from '../../hooks/PatientContext';
 import { COMPLETED_APPOINTMENT_LABEL, lateEntryLabel } from '../../utils/completedAppointment';
 import { EVOLUTION_DISCIPLINES } from '../../utils/evolutionQueue';
 import { OPEN_PACKAGE_SESSIONS_LABEL } from '../../utils/agendaPackageSessions';
+import {
+  PACKAGE_ADD_SESSIONS_LABEL,
+  PACKAGE_ENDING_NOTE,
+  PACKAGE_OUTCOME_ACTIONS,
+  findEndingPackages,
+  isPackageEndingDecided,
+  packageEndingRange,
+  packageEndingText,
+  packageEndingTitle,
+} from '../../utils/agendaPackageEnding';
 import { PATIENT_NOTES_LABEL } from '../../utils/patientNotes';
 import '../../styles/agenda.css';
 
@@ -232,6 +244,15 @@ export function Agenda({ profile, onStartAppointment = null, onOpenEvolutions = 
   const [notice, setNotice] = useState('');
   const [saving, setSaving] = useState(false);
   const [reloadToken, setReloadToken] = useState(0);
+
+  // "Pacote acabando": lido em janela própria (30 dias atrás a 180 à
+  // frente), nunca do mês visível, para a conta de sessões ficar inteira.
+  // O desfecho (acabou, pausou, parou) fica no banco, valendo para aquele fim.
+  const [endingRows, setEndingRows] = useState(null);
+  const [endingFailed, setEndingFailed] = useState(false);
+  const [endingOutcomes, setEndingOutcomes] = useState([]);
+  const [endingOutcomesFailed, setEndingOutcomesFailed] = useState('');
+  const [endingBusy, setEndingBusy] = useState('');
 
   // Quem a agenda está mostrando. 'all' é a visão de recepção.
   const [agendaOf, setAgendaOf] = useState(() => initialAgendaOf || profile?.id || ALL_PROFESSIONALS);
@@ -476,6 +497,88 @@ export function Agenda({ profile, onStartAppointment = null, onOpenEvolutions = 
 
     return () => { cancelled = true; };
   }, [cursor.year, cursor.month, reloadToken]);
+
+  // Relê a janela do aviso quando muda quem é mostrado ou o que foi salvo
+  // (cada gravação mexe em `appointments`). Falha vira recado, nunca zero.
+  useEffect(() => {
+    let cancelled = false;
+    const professionalId = agendaOf === ALL_PROFESSIONALS ? null : agendaOf;
+    const { from, to } = packageEndingRange(new Date());
+    listAppointments({ from, to, professionalId })
+      .then(rows => {
+        if (cancelled) return;
+        setEndingRows(rows);
+        setEndingFailed(false);
+      })
+      .catch(() => {
+        if (cancelled) return;
+        setEndingRows(null);
+        setEndingFailed(true);
+      });
+    return () => { cancelled = true; };
+  }, [agendaOf, appointments, reloadToken]);
+
+  const endingCandidates = useMemo(() => {
+    if (!endingRows || endingRows.length >= 2000) return [];
+    return findEndingPackages(endingRows, { now: new Date() });
+  }, [endingRows]);
+  const endingTooBig = Boolean(endingRows && endingRows.length >= 2000);
+
+  const endingGroupsKey = endingCandidates.map(entry => entry.groupId).join(',');
+  useEffect(() => {
+    if (!endingGroupsKey) return undefined;
+    let cancelled = false;
+    listPackageOutcomes(endingGroupsKey.split(','))
+      .then(rows => {
+        if (cancelled) return;
+        setEndingOutcomes(rows);
+        setEndingOutcomesFailed('');
+      })
+      .catch(err => {
+        if (cancelled) return;
+        setEndingOutcomesFailed(err.message || 'Não foi possível conferir os desfechos dos pacotes.');
+      });
+    return () => { cancelled = true; };
+  }, [endingGroupsKey]);
+
+  const endingPackages = useMemo(
+    () => endingCandidates.filter(entry => !isPackageEndingDecided(entry, endingOutcomes)),
+    [endingCandidates, endingOutcomes],
+  );
+
+  async function decideEnding(entry, outcome) {
+    setEndingBusy(entry.groupId);
+    try {
+      await setPackageOutcome({ groupId: entry.groupId, outcome, lastSessionAt: entry.lastStartsAt });
+      setEndingOutcomes(prev => [
+        { recurrence_group_id: entry.groupId, outcome, last_session_at: entry.lastStartsAt },
+        ...prev,
+      ]);
+      setError('');
+    } catch (err) {
+      setError(err.message || 'Não foi possível registrar o desfecho.');
+    } finally {
+      setEndingBusy('');
+    }
+  }
+
+  // "Adicionar sessões": abre o agendamento já com paciente, área, profissional
+  // e tipo do pacote. Nada é salvo; a pessoa confere e salva pelo botão de sempre.
+  function addSessionsTo(entry) {
+    setForm(prev => ({
+      ...prev,
+      kind: 'appointment',
+      patientId: entry.patientId,
+      discipline: entry.discipline || '',
+      professionalId: entry.professionalId || '',
+      appointmentType: entry.lastAppointment.appointment_type || '',
+      repeat: false,
+    }));
+    setPatientSearch(patientName(entry.patientId));
+    setSelectedAppointment(null);
+    setPendingException(null);
+    setSheetOpen(true);
+  }
 
   const grid = useMemo(
     () => buildMonthGrid(cursor.year, cursor.month, { today }),
@@ -1737,6 +1840,47 @@ export function Agenda({ profile, onStartAppointment = null, onOpenEvolutions = 
         {settingsNotice && <div className="ag-notice">{settingsNotice}</div>}
         {completedNote && <div className="ag-notice" role="status">{completedNote}</div>}
         {freeSlotsNote && <div className="ag-notice" role="status">{freeSlotsNote}</div>}
+        {(endingFailed || endingTooBig || endingOutcomesFailed) && (
+          <div className="ag-notice" role="status">
+            {endingOutcomesFailed || 'Não foi possível conferir os pacotes que estão acabando agora.'}
+          </div>
+        )}
+        {endingPackages.length > 0 && (
+          <section className="ag-warn ag-ending" aria-label="Pacotes acabando">
+            <p className="ag-warn-title">{packageEndingTitle(endingPackages)}</p>
+            <ul className="ag-ending-list">
+              {endingPackages.map(entry => (
+                <li key={entry.groupId} className="ag-ending-item">
+                  <span className="ag-ending-text">
+                    <strong>{patientName(entry.patientId)}</strong>
+                    {' '}
+                    {packageEndingText(entry)}
+                  </span>
+                  <span className="ag-ending-actions">
+                    <button type="button" className="ag-btn" onClick={() => setPackageOf(entry.lastAppointment)}>
+                      {OPEN_PACKAGE_SESSIONS_LABEL}
+                    </button>
+                    {PACKAGE_OUTCOME_ACTIONS.map(action => (
+                      <button
+                        key={action.id}
+                        type="button"
+                        className="ag-btn"
+                        disabled={endingBusy === entry.groupId}
+                        onClick={() => decideEnding(entry, action.id)}
+                      >
+                        {action.label}
+                      </button>
+                    ))}
+                    <button type="button" className="ag-btn ag-btn--primary" onClick={() => addSessionsTo(entry)}>
+                      {PACKAGE_ADD_SESSIONS_LABEL}
+                    </button>
+                  </span>
+                </li>
+              ))}
+            </ul>
+            <p className="ag-warn-note">{PACKAGE_ENDING_NOTE}</p>
+          </section>
+        )}
 
         {moving && (
           <div className="ag-warn ag-warn--confirm">

@@ -1277,3 +1277,78 @@ export async function deleteAppointments(items, { runtime } = {}) {
 
   return { deleted, failed };
 }
+
+// ------------------------------------------------------------
+// Desfecho do pacote da Agenda (20261202_agenda_pacote_desfecho.sql).
+// Só um código (acabou, pausou, parou); nada clínico. "Adicionar
+// sessões" não passa por aqui: abre o agendamento.
+// ------------------------------------------------------------
+const LOCAL_PACKAGE_OUTCOMES_KEY = 'acup_local_package_outcomes';
+
+function readLocalPackageOutcomes() {
+  try {
+    return JSON.parse(localStorage.getItem(LOCAL_PACKAGE_OUTCOMES_KEY) || '[]');
+  } catch {
+    return [];
+  }
+}
+
+/** Decisões já tomadas dos pacotes pedidos: [{ recurrence_group_id, outcome, last_session_at, decided_at }]. */
+export async function listPackageOutcomes(groupIds, { runtime } = {}) {
+  const ids = [...new Set((Array.isArray(groupIds) ? groupIds : []).filter(Boolean))];
+  if (!ids.length) return [];
+  const client = {
+    getAuthenticatedUser: runtime?.getAuthenticatedUser || getAuthenticatedUser,
+    from: runtime?.from || ((table) => supabase.from(table)),
+  };
+  const user = await client.getAuthenticatedUser();
+  if (LOCAL_DEVELOPMENT_MODE && user?._isLocal) {
+    return readLocalPackageOutcomes().filter(item => ids.includes(item.recurrence_group_id));
+  }
+  const { data, error } = await client.from('agenda_package_outcomes')
+    .select('recurrence_group_id,outcome,last_session_at,decided_at')
+    .in('recurrence_group_id', ids)
+    .order('decided_at', { ascending: false })
+    .limit(2000);
+  if (error) {
+    if (isMissingAgendaSchemaError(error) || /agenda_package_outcomes/.test(error.message || '')) {
+      throw new Error('Falta aplicar a migração 20261202_agenda_pacote_desfecho.sql no Supabase.');
+    }
+    throw new Error(error.message || 'Não foi possível ler os desfechos dos pacotes.');
+  }
+  return data || [];
+}
+
+export const PACKAGE_OUTCOME_IDS = ['completed', 'paused', 'stopped'];
+
+export async function setPackageOutcome({ groupId, outcome, lastSessionAt }, { runtime } = {}) {
+  if (!groupId) throw new Error('Pacote não informado.');
+  if (!PACKAGE_OUTCOME_IDS.includes(outcome)) throw new Error('Desfecho inválido.');
+  const last = new Date(lastSessionAt);
+  if (Number.isNaN(last.getTime())) throw new Error('Data da última sessão inválida.');
+  const client = {
+    getAuthenticatedUser: runtime?.getAuthenticatedUser || getAuthenticatedUser,
+    rpc: runtime?.rpc || ((fn, args) => supabase.rpc(fn, args)),
+  };
+  const user = await client.getAuthenticatedUser();
+  if (LOCAL_DEVELOPMENT_MODE && user?._isLocal) {
+    const rows = readLocalPackageOutcomes();
+    rows.unshift({
+      recurrence_group_id: groupId, outcome, last_session_at: last.toISOString(), decided_at: new Date().toISOString(),
+    });
+    localStorage.setItem(LOCAL_PACKAGE_OUTCOMES_KEY, JSON.stringify(rows.slice(0, 500)));
+    return true;
+  }
+  const { error } = await client.rpc('agenda_set_package_outcome', {
+    p_group_id: groupId,
+    p_outcome: outcome,
+    p_last_session_at: last.toISOString(),
+  });
+  if (error) {
+    if (/agenda_set_package_outcome|agenda_package_outcomes/.test(error.message || '')) {
+      throw new Error('Falta aplicar a migração 20261202_agenda_pacote_desfecho.sql no Supabase.');
+    }
+    throw new Error(error.message || 'Não foi possível registrar o desfecho.');
+  }
+  return true;
+}

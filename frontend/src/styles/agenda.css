@@ -4053,3 +4053,39 @@
 }
 .ag-detail-fix[open] > summary { margin-bottom: 8px; }
 .ag-detail-fix .ag-btn { width: 100%; margin-top: 6px; }
+
+/* ---------- aviso "Pacote acabando" ---------- */
+
+.ag-ending {
+  margin-bottom: 12px;
+}
+
+.ag-ending-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 8px;
+}
+
+.ag-ending-item {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 10px;
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: var(--r1-text);
+}
+
+.ag-ending-text {
+  flex: 1 1 260px;
+  min-width: 0;
+}
+
+.ag-ending-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+}

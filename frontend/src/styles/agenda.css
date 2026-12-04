@@ -4089,3 +4089,53 @@
   flex-wrap: wrap;
   gap: 7px;
 }
+
+/* ---------- Situação do pacote (janela "Sessões do pacote") ---------- */
+
+.agpk-situation {
+  display: grid;
+  gap: 8px;
+  margin: 10px 0;
+  padding: 11px 12px;
+  border: 1px solid var(--r1-border-subtle);
+  border-radius: var(--r1-radius-sm);
+  background: var(--r1-surface-sunken);
+}
+
+.agpk-situation-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 10px;
+}
+
+.agpk-situation-title {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.agpk-situation-now {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--r1-text-muted);
+}
+
+.agpk-situation-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+
+.agpk-situation-actions .ag-btn[aria-pressed='true'] {
+  border-color: var(--r1-accent);
+  color: var(--r1-accent);
+}
+
+.agpk-situation-note {
+  margin: 0;
+  font-size: 11.5px;
+  line-height: 1.5;
+  color: var(--r1-text-muted);
+}

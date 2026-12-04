@@ -33,7 +33,6 @@ import {
   getAppointmentPackageInfo,
   listAppointments,
   listPackageOutcomes,
-  setPackageOutcome,
   listSeriesFrom,
   rescheduleAppointment,
   updateAppointmentDetails,
@@ -99,7 +98,7 @@ import { OPEN_PACKAGE_SESSIONS_LABEL } from '../../utils/agendaPackageSessions';
 import {
   PACKAGE_ADD_SESSIONS_LABEL,
   PACKAGE_ENDING_NOTE,
-  PACKAGE_OUTCOME_ACTIONS,
+  PACKAGE_SITUATION_TITLE,
   findEndingPackages,
   isPackageEndingDecided,
   packageEndingRange,
@@ -252,7 +251,6 @@ export function Agenda({ profile, onStartAppointment = null, onOpenEvolutions = 
   const [endingFailed, setEndingFailed] = useState(false);
   const [endingOutcomes, setEndingOutcomes] = useState([]);
   const [endingOutcomesFailed, setEndingOutcomesFailed] = useState('');
-  const [endingBusy, setEndingBusy] = useState('');
 
   // Quem a agenda está mostrando. 'all' é a visão de recepção.
   const [agendaOf, setAgendaOf] = useState(() => initialAgendaOf || profile?.id || ALL_PROFESSIONALS);
@@ -542,25 +540,9 @@ export function Agenda({ profile, onStartAppointment = null, onOpenEvolutions = 
   }, [endingGroupsKey]);
 
   const endingPackages = useMemo(
-    () => endingCandidates.filter(entry => !isPackageEndingDecided(entry, endingOutcomes)),
-    [endingCandidates, endingOutcomes],
+    () => endingCandidates.filter(entry => !isPackageEndingDecided(entry, endingOutcomes, endingRows)),
+    [endingCandidates, endingOutcomes, endingRows],
   );
-
-  async function decideEnding(entry, outcome) {
-    setEndingBusy(entry.groupId);
-    try {
-      await setPackageOutcome({ groupId: entry.groupId, outcome, lastSessionAt: entry.lastStartsAt });
-      setEndingOutcomes(prev => [
-        { recurrence_group_id: entry.groupId, outcome, last_session_at: entry.lastStartsAt },
-        ...prev,
-      ]);
-      setError('');
-    } catch (err) {
-      setError(err.message || 'Não foi possível registrar o desfecho.');
-    } finally {
-      setEndingBusy('');
-    }
-  }
 
   // "Adicionar sessões": abre o agendamento já com paciente, área, profissional
   // e tipo do pacote. Nada é salvo; a pessoa confere e salva pelo botão de sempre.
@@ -1860,17 +1842,9 @@ export function Agenda({ profile, onStartAppointment = null, onOpenEvolutions = 
                     <button type="button" className="ag-btn" onClick={() => setPackageOf(entry.lastAppointment)}>
                       {OPEN_PACKAGE_SESSIONS_LABEL}
                     </button>
-                    {PACKAGE_OUTCOME_ACTIONS.map(action => (
-                      <button
-                        key={action.id}
-                        type="button"
-                        className="ag-btn"
-                        disabled={endingBusy === entry.groupId}
-                        onClick={() => decideEnding(entry, action.id)}
-                      >
-                        {action.label}
-                      </button>
-                    ))}
+                    <button type="button" className="ag-btn" onClick={() => setPackageOf(entry.lastAppointment)}>
+                      {PACKAGE_SITUATION_TITLE}
+                    </button>
                     <button type="button" className="ag-btn ag-btn--primary" onClick={() => addSessionsTo(entry)}>
                       {PACKAGE_ADD_SESSIONS_LABEL}
                     </button>
@@ -2914,6 +2888,20 @@ export function Agenda({ profile, onStartAppointment = null, onOpenEvolutions = 
           agendaSettings={agendaSettings}
           onClose={() => setPackageOf(null)}
           onOpenSession={openPackageSession}
+          onSituationChange={row => setEndingOutcomes(prev => [row, ...prev])}
+          onSessionsCancelled={cancelled => {
+            const byId = new Map(cancelled.map(item => [item.id, item]));
+            setAppointments(prev => prev.map(item => byId.get(item.id) || item));
+          }}
+          onAddSessions={source => {
+            setPackageOf(null);
+            addSessionsTo({
+              patientId: source.patient_id,
+              discipline: source.discipline,
+              professionalId: source.professional_id,
+              lastAppointment: source,
+            });
+          }}
         />
       )}
 

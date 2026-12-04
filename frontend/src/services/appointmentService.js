@@ -1319,7 +1319,7 @@ export async function listPackageOutcomes(groupIds, { runtime } = {}) {
   return data || [];
 }
 
-export const PACKAGE_OUTCOME_IDS = ['completed', 'paused', 'stopped'];
+export const PACKAGE_OUTCOME_IDS = ['completed', 'paused', 'stopped', 'resumed'];
 
 export async function setPackageOutcome({ groupId, outcome, lastSessionAt }, { runtime } = {}) {
   if (!groupId) throw new Error('Pacote não informado.');

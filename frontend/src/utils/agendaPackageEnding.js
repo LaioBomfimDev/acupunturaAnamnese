@@ -117,22 +117,78 @@ export function packageEndingTitle(entries) {
 }
 
 export const PACKAGE_ENDING_NOTE =
-  'Só lembra, e a decisão é sua: marque o que aconteceu para o aviso sair, ou adicione mais sessões. '
-  + 'Guarda só o desfecho, sem texto e sem dado clínico.';
+  'Só lembra, e a decisão é sua: abra a situação do pacote para marcar o que aconteceu, ou adicione mais sessões. '
+  + 'Guarda só a situação, sem texto e sem dado clínico.';
 
-/** Desfechos gravados (códigos do banco) e o rótulo do botão. "Adicionar" não grava: abre o agendamento. */
+/** Situação do pacote (códigos do banco) e o rótulo do botão. "Adicionar" não grava: abre o agendamento. */
 export const PACKAGE_OUTCOME_ACTIONS = [
   { id: 'completed', label: 'Acabou' },
   { id: 'paused', label: 'Pausou' },
   { id: 'stopped', label: 'Parou' },
 ];
+export const PACKAGE_RESUME_ACTION = { id: 'resumed', label: 'Voltou / em andamento' };
 export const PACKAGE_ADD_SESSIONS_LABEL = 'Adicionar sessões';
+export const PACKAGE_SITUATION_TITLE = 'Situação do pacote';
 
-/** Já decidido para ESTE fim: o desfecho vale para a última sessão que existia na hora. */
-export function isPackageEndingDecided(entry, outcomes) {
-  const last = new Date(entry.lastStartsAt).getTime();
-  return (Array.isArray(outcomes) ? outcomes : []).some(item => (
-    item.recurrence_group_id === entry.groupId
-    && new Date(item.last_session_at).getTime() === last
+const SITUATION_WORD = { completed: 'Acabou', paused: 'Pausou', stopped: 'Parou' };
+
+/**
+ * Situação atual do pacote, ou null (em andamento). A decisão MAIS NOVA vale;
+ * "Voltou" (resumed) limpa. Também limpa quando entra sessão nova no pacote
+ * depois da decisão (created_at), para o aviso poder voltar sozinho.
+ * @param outcomes [{ recurrence_group_id, outcome, decided_at }]
+ * @param rows sessões do pacote (com created_at), para detectar sessão nova
+ */
+export function packageSituation(groupId, outcomes, rows = []) {
+  const latest = (Array.isArray(outcomes) ? outcomes : [])
+    .filter(item => item.recurrence_group_id === groupId)
+    .sort((a, b) => new Date(b.decided_at) - new Date(a.decided_at))[0];
+  if (!latest || !SITUATION_WORD[latest.outcome]) return null;
+  const decidedAt = new Date(latest.decided_at).getTime();
+  const grew = (Array.isArray(rows) ? rows : []).some(row => (
+    row.recurrence_group_id === groupId
+    && isActive(row)
+    && row.created_at
+    && new Date(row.created_at).getTime() > decidedAt
   ));
+  return grew ? null : { outcome: latest.outcome, decidedAt: latest.decided_at };
 }
+
+/** "Pausou em 02/12": a frase da situação na janela do pacote. */
+export function packageSituationText(situation) {
+  if (!situation) return 'Em andamento';
+  const date = new Date(situation.decidedAt);
+  const day = Number.isNaN(date.getTime())
+    ? ''
+    : ` em ${String(date.getDate()).padStart(2, '0')}/${String(date.getMonth() + 1).padStart(2, '0')}`;
+  return `${SITUATION_WORD[situation.outcome]}${day}`;
+}
+
+/** O aviso "acabando" já foi resolvido para este pacote? */
+export function isPackageEndingDecided(entry, outcomes, rows = []) {
+  return packageSituation(entry.groupId, outcomes, rows) !== null;
+}
+
+/**
+ * Sessões que ainda podem ser canceladas ao encerrar o pacote: só as
+ * AGENDADAS que ainda NÃO começaram. Cancelar usa status 'cancelled' (cancelado
+ * pela clínica), que NUNCA entra na fila de Evoluções; Não compareceu e
+ * Cancelado pelo paciente entram, então nunca são usados aqui.
+ * `pastOpen` = agendadas que já passaram sem resultado: ficam como estão, a
+ * pessoa marca Atendido ou Não compareceu (pode ter acontecido de verdade).
+ */
+export function leftoverSessions(rows, now = new Date()) {
+  const list = (Array.isArray(rows) ? rows : []).filter(row => row && row.kind !== 'block' && row.status === 'scheduled');
+  const future = list
+    .filter(row => new Date(row.starts_at).getTime() >= now.getTime())
+    .sort((a, b) => new Date(a.starts_at) - new Date(b.starts_at));
+  const pastOpen = list.filter(row => new Date(row.starts_at).getTime() < now.getTime()).length;
+  return { future, pastOpen };
+}
+
+/** Motivo gravado no cancelamento (aparece no histórico da sessão). */
+export const PACKAGE_CANCEL_REASONS = {
+  completed: 'Pacote encerrado: acabou',
+  paused: 'Pacote pausado',
+  stopped: 'Pacote encerrado: paciente parou',
+};

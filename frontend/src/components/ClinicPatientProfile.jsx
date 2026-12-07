@@ -184,7 +184,7 @@ function PrintRow({ label, value }) {
   return <p style={{ margin: '8px 0', lineHeight: 1.6, fontSize: 15 }}><b>{label}:</b> {value}</p>;
 }
 
-export function ClinicPatientProfile({ patient, therapistProfile, isClinicAdmin = false, onBack, onPatientUpdated }) {
+export function ClinicPatientProfile({ patient, therapistProfile, isClinicAdmin = false, onBack, onPatientUpdated, onOpenPatientResponses }) {
   const [full, setFull] = useState(patient);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -1288,6 +1288,11 @@ export function ClinicPatientProfile({ patient, therapistProfile, isClinicAdmin 
             {/* ================= ESCALAS ================= */}
             {scaleDisciplines.length > 0 && activeTab === 'escalas' && (
               <section className="pf-panel forms-scope pf-scales">
+                {onOpenPatientResponses && (
+                  <button type="button" className="quiet-button" onClick={() => onOpenPatientResponses(full)}>
+                    Ver o histórico em Escalas e entrevistas →
+                  </button>
+                )}
                 <Suspense fallback={<p className="small">Carregando escalas…</p>}>
                   {scaleDisciplines.map(discipline => (
                     <PatientInstrumentsPanel

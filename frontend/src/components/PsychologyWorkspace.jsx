@@ -128,7 +128,7 @@ function anamneseTabFor(profileId, age) {
   return Number.isFinite(years) && years <= 17 ? PSYCHOLOGY_TABS.ANAMNESE_INFANTIL : PSYCHOLOGY_TABS.ANAMNESE_ADULTO;
 }
 
-export function PsychologyWorkspace({ profile, therapistName, onSwitchDiscipline, onSignOut }) {
+export function PsychologyWorkspace({ profile, therapistName, onSwitchDiscipline, onSignOut, onOpenPatientResponses }) {
   const { selectedPatient, activeAppointment } = usePatient();
   const clinicName = profile?.clinic?.name || profile?.clinic_name || 'Clínica';
   const hasMultipleDisciplines = resolveUserDisciplines(profile).length > 1;
@@ -670,9 +670,17 @@ export function PsychologyWorkspace({ profile, therapistName, onSwitchDiscipline
       );
     }
 
+    const responsesShortcut = onOpenPatientResponses && (
+      <button type="button" className="quiet-button" onClick={() => onOpenPatientResponses(selectedPatient)}>
+        Ver o histórico em Escalas e entrevistas →
+      </button>
+    );
+
     const interviewSlot = PSYCHOLOGY_INTERVIEW_TABS[effectiveTab];
     if (interviewSlot) {
       return (
+        <>
+        {responsesShortcut}
         <Suspense fallback={<div className="empty-state">Carregando entrevistas...</div>}>
           <PatientInterviewsPanel
             patient={selectedPatient}
@@ -683,6 +691,7 @@ export function PsychologyWorkspace({ profile, therapistName, onSwitchDiscipline
             title={effectiveTab}
           />
         </Suspense>
+        </>
       );
     }
 
@@ -764,15 +773,18 @@ export function PsychologyWorkspace({ profile, therapistName, onSwitchDiscipline
         );
       case PSYCHOLOGY_TABS.ESCALAS:
         return (
-          <Suspense fallback={<div className="empty-state">Carregando escalas...</div>}>
-            <PatientInstrumentsPanel
-              patient={selectedPatient}
-              discipline="psicologia"
-              currentUserId={profile?.id}
-              clinicName={clinicName}
-              onApplicationsLoaded={() => setRiskAlertsToken(token => token + 1)}
-            />
-          </Suspense>
+          <>
+            {responsesShortcut}
+            <Suspense fallback={<div className="empty-state">Carregando escalas...</div>}>
+              <PatientInstrumentsPanel
+                patient={selectedPatient}
+                discipline="psicologia"
+                currentUserId={profile?.id}
+                clinicName={clinicName}
+                onApplicationsLoaded={() => setRiskAlertsToken(token => token + 1)}
+              />
+            </Suspense>
+          </>
         );
       case PSYCHOLOGY_TABS.HIPOTESES:
         return (

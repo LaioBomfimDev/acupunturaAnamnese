@@ -9,16 +9,24 @@ import { ScreenHelp } from '../ui/ScreenHelp';
 import { HubBackButton } from '../HubNav';
 import { PatientInstrumentsPanel } from './PatientInstrumentsPanel';
 import { InstrumentRiskAlerts } from './InstrumentRiskAlerts';
+import { PatientInterviewsPanel } from '../interviews/PatientInterviewsPanel';
+import { PatientResponseHistory } from './PatientResponseHistory';
+import { PatientHomeAnamneses } from './PatientHomeAnamneses';
+import { listClinicalResponseInbox } from '../../services/clinicalResponseService';
+import { inboxByPatient, newResponses, RESPONSE_KIND_LABELS } from '../../utils/clinicalResponses';
+import { getInstrument } from '../../data/clinicalInstruments';
 import '../../styles/instruments.css';
 
 // ============================================================
-// Tela "Escalas" do menu principal (13/10/2026, pedido da
-// administradora: as escalas saíram de dentro da Psicologia para um
-// destino próprio, ao lado de Agenda, Evoluções e Pacientes).
+// Tela "Escalas e entrevistas" do menu principal (13/10/2026 só
+// escalas; 07/12/2026 com entrevistas e anamnese em casa, a pedido da
+// clínica, que precisava abrir paciente por paciente para achar o que
+// tinha sido respondido).
 //
-// Lista de pacientes à esquerda (matriculados na área; a busca procura
-// em todos) e, à direita, as escalas do paciente escolhido, no mesmo
-// acordeão da ficha e da Psicologia. No celular e no tablet a lista é a
+// No topo, o que chegou e a pessoa ainda não abriu. Lista de pacientes à
+// esquerda (matriculados na área; a busca procura em todos) e, à
+// direita, o paciente escolhido em abas: Histórico (tudo junto, por mês),
+// Escalas, Entrevistas e Anamnese em casa. No celular e no tablet a lista é a
 // tela e o paciente aberto ocupa a tela, com "Voltar à lista" na faixa
 // de baixo; quem decide o que aparece é o CSS.
 //
@@ -26,6 +34,14 @@ import '../../styles/instruments.css';
 // paciente continua decidido no banco (quem atende e a administração).
 // Os alertas de risco ainda não vistos ficam no topo, como na tela inicial.
 // ============================================================
+
+const PATIENT_TABS = [
+  { id: 'historico', label: 'Histórico' },
+  { id: 'scale', label: 'Escalas' },
+  { id: 'interview', label: 'Entrevistas' },
+  { id: 'anamnese', label: 'Anamnese em casa' },
+];
+const ARRIVED_LIMIT = 6;
 
 function normalize(text) {
   return String(text || '').normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase().trim();
@@ -47,6 +63,28 @@ export function ScalesScreen({ profile, initialPatient = null }) {
   // Marcou "Vi o alerta" no topo: o paciente aberto recarrega as escalas.
   const [panelToken, setPanelToken] = useState(0);
   const userId = profile?.id || null;
+  const clinicName = profile?.clinic?.name || profile?.clinic_name || '';
+  const [tab, setTab] = useState('historico');
+  // Resposta a abrir assim que o histórico carregar (clique no aviso).
+  const [wanted, setWanted] = useState(null);
+  const [inbox, setInbox] = useState({ discipline: null, rows: [], error: '' });
+  const [inboxToken, setInboxToken] = useState(0);
+  const [allArrived, setAllArrived] = useState(false);
+
+  useEffect(() => {
+    if (!discipline) return undefined;
+    let cancelled = false;
+    listClinicalResponseInbox(discipline)
+      .then(rows => { if (!cancelled) setInbox({ discipline, rows, error: '' }); })
+      .catch(err => { if (!cancelled) setInbox({ discipline, rows: [], error: err.message }); });
+    return () => { cancelled = true; };
+  }, [discipline, inboxToken]);
+
+  const inboxRows = inbox.discipline === discipline ? inbox.rows : [];
+  const arrived = newResponses(inboxRows);
+  const byPatient = inboxByPatient(inboxRows);
+  const newKeys = new Set(arrived.map(item => `${item.kind}:${item.id}`));
+  const refreshInbox = () => setInboxToken(token => token + 1);
 
   useEffect(() => {
     let cancelled = false;
@@ -72,12 +110,15 @@ export function ScalesScreen({ profile, initialPatient = null }) {
   const searching = normalize(query).length > 0;
   const rows = (searching
     ? patients.filter(patient => normalize(patient.name).includes(normalize(query)))
-    : patients.filter(patient => enrollmentOf(patient)))
+    : patients.filter(patient => enrollmentOf(patient) || byPatient.has(patient.id)))
     .map(patient => {
       const enrollment = enrollmentOf(patient);
       return { patient, enrollment, mine: Boolean(userId && enrollment?.assigned_to === userId) };
     })
-    .sort((a, b) => (Number(b.mine) - Number(a.mine)) || String(a.patient.name).localeCompare(String(b.patient.name), 'pt-BR'));
+    // Quem tem risco ou resposta nova sobe.
+    .sort((a, b) => (Number(Boolean(byPatient.get(b.patient.id)?.risk)) - Number(Boolean(byPatient.get(a.patient.id)?.risk)))
+      || (Number(Boolean(byPatient.get(b.patient.id)?.fresh)) - Number(Boolean(byPatient.get(a.patient.id)?.fresh)))
+      || (Number(b.mine) - Number(a.mine)) || String(a.patient.name).localeCompare(String(b.patient.name), 'pt-BR'));
   const enrolledCount = patients.filter(patient => enrollmentOf(patient)).length;
   const mineCount = patients.filter(patient => userId && enrollmentOf(patient)?.assigned_to === userId).length;
   // O paciente vindo de um alerta chega só com id e nome: quando a lista
@@ -85,14 +126,22 @@ export function ScalesScreen({ profile, initialPatient = null }) {
   const current = selected ? (patients.find(patient => patient.id === selected.id) || selected) : null;
   const currentEnrollment = current ? enrollmentOf(current) : null;
 
-  function choose(patient) {
+  function choose(patient, open = null) {
     setSelected(patient);
+    setTab('historico');
+    setWanted(open ? { ...open, token: Date.now() } : null);
+  }
+
+  function changeTab(next) {
+    setWanted(null);
+    setTab(next);
+    refreshInbox();
   }
 
   if (!disciplines.length) {
     return (
       <div className="scales-screen">
-        <div className="alert" role="alert">As escalas ficam com quem atende pacientes na Psicologia e com a administração.</div>
+        <div className="alert" role="alert">As escalas e entrevistas ficam com quem atende pacientes na Psicologia e com a administração.</div>
       </div>
     );
   }
@@ -100,7 +149,7 @@ export function ScalesScreen({ profile, initialPatient = null }) {
   return (
     <div className="scales-screen">
       <div className="screen-title-row scales-title">
-        <h2>Escalas</h2>
+        <h2>Escalas e entrevistas</h2>
         <ScreenHelp topic={ESCALAS_HELP} />
       </div>
 
@@ -109,6 +158,38 @@ export function ScalesScreen({ profile, initialPatient = null }) {
         onOpen={alert => choose({ id: alert.patientId, name: alert.patientName })}
         onSeen={alert => { if (alert.patientId === current?.id) setPanelToken(token => token + 1); }}
       />
+
+      {inbox.error && <div className="alert" role="alert">{inbox.error}</div>}
+
+      {arrived.length > 0 && (
+        <section className="scales-arrived" aria-label="Respostas novas">
+          <h3>
+            {arrived.length === 1
+              ? 'Chegou 1 resposta que você ainda não abriu'
+              : `Chegaram ${arrived.length} respostas que você ainda não abriu`}
+          </h3>
+          <ul>
+            {(allArrived ? arrived : arrived.slice(0, ARRIVED_LIMIT)).map(item => (
+              <li key={`${item.kind}:${item.id}`}>
+                <button type="button" onClick={() => choose({ id: item.patientId, name: item.patientName }, { kind: item.kind, id: item.id })}>
+                  <b>{item.patientName}</b>
+                  <span>
+                    {item.kind === 'scale' ? (getInstrument(item.refId)?.shortName || item.refId) : RESPONSE_KIND_LABELS[item.kind]}
+                    {item.respondent ? ` · ${item.respondent}` : ''}
+                    {` · ${new Date(item.at).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' })}`}
+                  </span>
+                  {item.hasRisk && <span className="scales-tag is-risk">Alerta de risco</span>}
+                </button>
+              </li>
+            ))}
+          </ul>
+          {arrived.length > ARRIVED_LIMIT && (
+            <button type="button" className="quiet-button" onClick={() => setAllArrived(value => !value)}>
+              {allArrived ? 'Mostrar menos' : `Ver todas (${arrived.length})`}
+            </button>
+          )}
+        </section>
+      )}
 
       {disciplines.length > 1 && (
         <div className="scales-areas" role="group" aria-label="Área das escalas">
@@ -182,6 +263,18 @@ export function ScalesScreen({ profile, initialPatient = null }) {
                             mine ? 'Você é responsável' : responsible ? `Responsável: ${responsible}` : enrollment ? areaLabel : 'Sem matrícula na área',
                           ].filter(Boolean).join(' · ')}
                         </span>
+                        {/* Selos embaixo do nome: ao lado, cortavam o nome. */}
+                        {byPatient.has(patient.id) && (
+                          <span className="scales-patient-tags">
+                            {byPatient.get(patient.id).risk && <span className="scales-tag is-risk">Risco</span>}
+                            {byPatient.get(patient.id).fresh > 0 && (
+                              <span className="scales-tag">
+                                {byPatient.get(patient.id).fresh === 1 ? '1 nova' : `${byPatient.get(patient.id).fresh} novas`}
+                              </span>
+                            )}
+                            {byPatient.get(patient.id).waiting > 0 && <span className="scales-tag is-wait">Esperando</span>}
+                          </span>
+                        )}
                       </span>
                       {mine && <span className="scales-mine-tag">Seu</span>}
                       <span className="scales-patient-arrow" aria-hidden="true">›</span>
@@ -193,7 +286,7 @@ export function ScalesScreen({ profile, initialPatient = null }) {
           )}
         </aside>
 
-        <section className="scales-detail" aria-label={current ? `Escalas de ${current.name}` : 'Escalas do paciente'}>
+        <section className="scales-detail" aria-label={current ? `Escalas e entrevistas de ${current.name}` : 'Paciente'}>
           {current ? (
             <>
               <HubBackButton nested label="Voltar à lista" onClick={() => setSelected(null)} className="topbar-button scales-back" />
@@ -213,16 +306,56 @@ export function ScalesScreen({ profile, initialPatient = null }) {
                   </p>
                 </div>
               </header>
+              <div className="scales-tabs" role="group" aria-label="Partes do paciente">
+                {PATIENT_TABS.map(item => (
+                  <button key={item.id} type="button" aria-pressed={tab === item.id} onClick={() => changeTab(item.id)}>
+                    {item.label}
+                  </button>
+                ))}
+              </div>
               {/* forms-scope: o painel veste o mesmo kit da ficha e da Psicologia. */}
               <div className="forms-scope scales-panel">
-                <PatientInstrumentsPanel
-                  key={`${current.id}|${discipline}|${panelToken}`}
-                  patient={current}
-                  discipline={discipline}
-                  currentUserId={userId}
-                  clinicName={profile?.clinic?.name || profile?.clinic_name || ''}
-                  onApplicationsLoaded={() => setAlertsKey(key => key + 1)}
-                />
+                {tab === 'historico' && (
+                  <PatientResponseHistory
+                    key={`${current.id}|${discipline}|${panelToken}|${wanted?.token || ''}`}
+                    patient={current}
+                    discipline={discipline}
+                    profile={profile}
+                    initialOpen={wanted}
+                    newKeys={newKeys}
+                    onSeen={refreshInbox}
+                    onGoTo={changeTab}
+                  />
+                )}
+                {tab === 'scale' && (
+                  <PatientInstrumentsPanel
+                    key={`${current.id}|${discipline}|${panelToken}`}
+                    patient={current}
+                    discipline={discipline}
+                    currentUserId={userId}
+                    clinicName={clinicName}
+                    onApplicationsLoaded={() => setAlertsKey(key => key + 1)}
+                  />
+                )}
+                {tab === 'interview' && (
+                  <PatientInterviewsPanel
+                    key={`${current.id}|${discipline}`}
+                    patient={current}
+                    discipline={discipline}
+                    profile={profile}
+                    clinicName={clinicName}
+                  />
+                )}
+                {tab === 'anamnese' && (
+                  <PatientHomeAnamneses
+                    key={`${current.id}|${discipline}`}
+                    patient={current}
+                    discipline={discipline}
+                    profile={profile}
+                    clinicName={clinicName}
+                    onChanged={refreshInbox}
+                  />
+                )}
               </div>
             </>
           ) : (
@@ -236,8 +369,8 @@ export function ScalesScreen({ profile, initialPatient = null }) {
               </svg>
               <h3>Escolha um paciente</h3>
               <p>
-                As escalas abrem fechadas, com a última nota, a faixa, a data da primeira aplicação e das reaplicações.
-                Abra uma para aplicar, enviar para casa e ver o gráfico da evolução.
+                O histórico junta escalas, entrevistas e anamneses em casa, com “Ver respostas” em cada uma.
+                Nas abas dá para aplicar e enviar.
               </p>
             </div>
           )}

@@ -368,11 +368,13 @@ export const SALA_ONLINE_HELP = {
   ],
 };
 
-/** Escalas, no menu principal (components/instruments/ScalesScreen.jsx). */
+/** Escalas e entrevistas, no menu principal (components/instruments/ScalesScreen.jsx). */
 export const ESCALAS_HELP = {
-  title: 'Escalas',
-  summary: 'As escalas de cada paciente (PHQ-9, GAD-7, DASS-21 e as outras da Psicologia): a última nota, a faixa, as datas e o gráfico da evolução.',
+  title: 'Escalas e entrevistas',
+  summary: 'Escalas, entrevistas e anamneses em casa num lugar só: o que chegou, o histórico de cada paciente, as respostas e o envio.',
   actions: [
+    'No topo, “respostas que você ainda não abriu”: tocar em uma abre o paciente já com as respostas na tela.',
+    'No paciente, a aba “Histórico” junta tudo por mês, com “Ver respostas” em cada item. “Escalas”, “Entrevistas” e “Anamnese em casa” servem para aplicar e enviar.',
     'Escolher o paciente na lista, à esquerda, ou buscar pelo nome. A lista mostra quem tem matrícula na Psicologia; a busca procura em todos os pacientes.',
     'Cada escala abre e fecha com um clique. “Abrir todas” e “Fechar todas” ficam no topo, ao lado dos números do paciente.',
     'Com a escala aberta: “Aplicar agora”, no atendimento, ou “Enviar para responder em casa”, pela Área do Paciente.',
@@ -395,6 +397,8 @@ export const ESCALAS_HELP = {
     'A faixa é a do instrumento e não é diagnóstico. As escalas ficam “Em conferência” até a psicóloga responsável aprovar.',
     'Alerta de risco ainda não visto fica no topo desta tela e dentro da escala, mesmo fechada, até alguém que atende marcar “Vi o alerta”.',
     'As mesmas escalas aparecem na aba Escalas da ficha do paciente e dentro da Psicologia.',
+    '“Nova” é por pessoa: abrir uma resposta não tira o aviso dos colegas. Abrir também não vale como “Vi o alerta”.',
+    'Resposta aberta fora desta tela continua como “Nova” até ser aberta aqui. Formulários livres da administração ficam em Gestão → Importáveis.',
   ],
 };
 

@@ -314,10 +314,10 @@ function renderHome(variant, extra = {}) {
 
 test('tela inicial: Escalas no menu e, no celular, a um toque (fora da barra de baixo)', () => {
   const admin = renderHome('admin', { onOpenScales: noop });
-  assert.match(admin, /class="hc-nav-title">Escalas<\/p>/);
-  assert.match(admin, /class="hc-mobile-only">[\s\S]*?<b>Escalas<\/b>/);
+  assert.match(admin, /class="hc-nav-title">Escalas e entrevistas<\/p>/);
+  assert.match(admin, /class="hc-mobile-only">[\s\S]*?<b>Escalas e entrevistas<\/b>/);
   const pro = renderHome('professional', { onOpenScales: noop, onOpenDocuments: noop });
-  assert.match(pro, /class="hc-mobile-only">[\s\S]*?<b>Escalas<\/b>[\s\S]*?<b>Documentos timbrados<\/b>/);
+  assert.match(pro, /class="hc-mobile-only">[\s\S]*?<b>Escalas e entrevistas<\/b>[\s\S]*?<b>Documentos timbrados<\/b>/);
   assert.doesNotMatch(renderHome('reception'), /Escalas/);
 });
 

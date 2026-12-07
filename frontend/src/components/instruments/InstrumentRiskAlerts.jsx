@@ -65,7 +65,7 @@ export function InstrumentRiskAlerts({ onOpen = null, onSeen = null }) {
                 <b>{alert.patientName}</b>{' '}
                 {alert.source === 'area_do_paciente' ? 'respondeu em casa' : 'respondeu'} o {instrument?.shortName || 'questionário'} em{' '}
                 {formatInstrumentDate(alert.appliedAt)} com resposta positiva no item de risco. Avalie o risco o quanto antes;
-                o resultado está em Escalas, no menu principal ({area}).
+                o resultado está em Escalas e entrevistas, no menu principal ({area}).
               </p>
               <div className="instrument-actions">
                 {onOpen && (

@@ -458,6 +458,7 @@ function AppScreens() {
       return (
         <Suspense fallback={<PanelLoading />}>
           <ClinicPatientsPanel
+            onOpenPatientResponses={canSeeScales(profile) ? openPatientResponses : undefined}
             profile={profile}
             isClinicAdmin={isClinicAdmin}
             onBack={() => setShowClinicPatients(false)}
@@ -550,11 +551,11 @@ function AppScreens() {
     if (showHubScales) {
       return (
         <div className="hub-screen">
-          {/* --titled: o corpo já tem o título "Escalas" com o "Como funciona". */}
+          {/* --titled: o corpo já tem o título com o "Como funciona". */}
           <header className="hub-topbar hub-topbar--titled">
             <div className="hub-brand">
               <h1>{profile?.clinic?.name || profile?.clinic_name || 'Vitalis'}</h1>
-              <p>Escalas</p>
+              <p>Escalas e entrevistas</p>
             </div>
             <HubBackButton
               label="Voltar às áreas"
@@ -681,6 +682,7 @@ function AppScreens() {
     return (
       <Suspense fallback={<PanelLoading />}>
         <PsychologyWorkspace
+          onOpenPatientResponses={openPatientResponses}
           profile={profile}
           therapistName={getFirstName(profile?.full_name || user.user_metadata?.full_name || user.email)}
           onSwitchDiscipline={handleSwitchDiscipline}
@@ -859,6 +861,17 @@ function AppScreens() {
   function openInstrumentAlert({ patientId, patientName }) {
     setHubScalesPatient(patientId ? { id: patientId, name: patientName || 'Paciente' } : null);
     setShowHubScales(true);
+  }
+
+  // Atalho de dentro da Psicologia: sai da área e abre "Escalas e
+  // entrevistas" já no paciente.
+  function openPatientResponses(patient) {
+    if (!confirmPendingChanges('Existem alterações ainda não salvas. Deseja sair da área mesmo assim?')) return;
+    sessionStorage.removeItem(DISCIPLINE_STORAGE_KEY);
+    setActiveDiscipline(null);
+    setActiveTab('Tela inicial');
+    openHubScreen('escalas');
+    setHubScalesPatient(patient ? { id: patient.id, name: patient.name } : null);
   }
 
   function handleSwitchDiscipline() {

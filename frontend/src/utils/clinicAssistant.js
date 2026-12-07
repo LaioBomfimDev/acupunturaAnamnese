@@ -79,7 +79,7 @@ export const ASSISTANT_SCREEN_LABELS = {
   inicio: 'Tela inicial',
   agenda: 'Agenda',
   evolucao: 'Evoluções',
-  escalas: 'Escalas',
+  escalas: 'Escalas e entrevistas',
   financeiro: 'Financeiro',
   gestao: 'Gestão',
   pacientes: 'Pacientes da instituição',

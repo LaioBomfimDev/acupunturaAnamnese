@@ -85,7 +85,7 @@ function emptyListMessage({ query, statusFilter, total }) {
   return 'Nenhum paciente cadastrado ainda.';
 }
 
-export function ClinicPatientsPanel({ profile, onBack, isClinicAdmin = false }) {
+export function ClinicPatientsPanel({ profile, onBack, isClinicAdmin = false, onOpenPatientResponses }) {
   // refreshPatients recarrega a lista que PatientStart.jsx usa dentro de
   // cada disciplina — sem isso, um paciente criado aqui só aparecia lá
   // depois de deslogar/logar de novo (o contexto carrega uma vez só).
@@ -282,6 +282,7 @@ export function ClinicPatientsPanel({ profile, onBack, isClinicAdmin = false }) 
         patient={profileTarget}
         therapistProfile={profile}
         isClinicAdmin={isClinicAdmin}
+        onOpenPatientResponses={onOpenPatientResponses}
         onBack={() => setProfileTarget(null)}
         onPatientUpdated={async updated => {
           // patientService.updatePatient() não devolve .enrollments (é um

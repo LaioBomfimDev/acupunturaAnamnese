@@ -8,6 +8,9 @@ import { greetingFor } from '../utils/greeting';
 import { HOME_HELP } from '../data/screenHelp';
 import { ScreenHelp } from './ui/ScreenHelp';
 import { InstrumentRiskAlerts } from './instruments/InstrumentRiskAlerts';
+import { listClinicalResponseInbox } from '../services/clinicalResponseService';
+import { newResponses } from '../utils/clinicalResponses';
+import { scaleDisciplinesFor } from '../utils/instrumentAccess';
 import { TOOL_GLYPHS } from './ui/hubGlyphs';
 import '../styles/console.css';
 
@@ -185,6 +188,18 @@ export function HomeConsole({
   const clinicName = profile?.clinic?.name || profile?.clinic_name || 'Vitalis';
   const copy = VARIANT_COPY[variant] || VARIANT_COPY.professional;
   const cards = buildHubCards(profile);
+  // Respostas que chegaram e esta pessoa ainda não abriu. Sem conseguir
+  // conferir, fica sem número (a própria tela mostra o motivo).
+  const [newResponsesCount, setNewResponsesCount] = useState(0);
+  const scaleKey = onOpenScales ? scaleDisciplinesFor(profile).join(',') : '';
+  useEffect(() => {
+    if (!scaleKey) return undefined;
+    let cancelled = false;
+    Promise.all(scaleKey.split(',').map(listClinicalResponseInbox))
+      .then(lists => { if (!cancelled) setNewResponsesCount(newResponses(lists.flat()).length); })
+      .catch(() => { if (!cancelled) setNewResponsesCount(0); });
+    return () => { cancelled = true; };
+  }, [scaleKey]);
 
   // Admin puro enxerga TODAS as áreas para consulta, mesmo que o dado
   // de disciplines um dia venha incompleto — o objetivo de quem não
@@ -267,8 +282,8 @@ export function HomeConsole({
     },
     onOpenScales && {
       id: 'escalas',
-      title: 'Escalas',
-      text: 'Resultados das escalas de cada paciente, com as datas de aplicação e o gráfico da evolução.',
+      title: newResponsesCount > 0 ? `Escalas e entrevistas (${newResponsesCount})` : 'Escalas e entrevistas',
+      text: 'Escalas, entrevistas e anamneses de cada paciente: o que chegou, o histórico e o envio.',
       onClick: onOpenScales,
     },
     variant === 'professional' && onOpenDocuments && {
@@ -371,8 +386,9 @@ export function HomeConsole({
             {onOpenScales && (
               <NavItem
                 icon="escalas"
-                title="Escalas"
-                description="Resultados das escalas de cada paciente, com as datas de aplicação e o gráfico da evolução."
+                title="Escalas e entrevistas"
+                description="Escalas, entrevistas e anamneses de cada paciente: o que chegou, o histórico e o envio."
+                badge={newResponsesCount}
                 onClick={onOpenScales}
               />
             )}

@@ -2069,3 +2069,182 @@
     animation: none;
   }
 }
+
+/* Escalas e entrevistas (07/12/2026): aviso do que chegou, abas do
+   paciente e histórico único. */
+.scales-arrived {
+  display: grid;
+  gap: 8px;
+  padding: 12px 14px;
+  border: 1px solid var(--r1-accent-line);
+  border-radius: var(--r1-radius-md);
+  background: var(--r1-accent-wash);
+  min-width: 0;
+}
+
+.scales-arrived h3 {
+  margin: 0;
+  font-size: 15px;
+}
+
+.scales-arrived ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.scales-arrived li {
+  max-width: 100%;
+}
+
+.scales-screen .scales-arrived li button {
+  display: grid;
+  justify-items: start;
+  gap: 2px;
+  max-width: 100%;
+  padding: 8px 12px;
+  border: 1px solid var(--r1-accent-line);
+  border-radius: var(--r1-radius-sm);
+  background: var(--r1-surface);
+  color: var(--r1-text);
+  text-align: left;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.scales-tag {
+  display: inline-block;
+  flex: 0 0 auto;
+  padding: 1px 7px;
+  border-radius: 6px;
+  background: var(--r1-accent-wash);
+  color: var(--r1-text);
+  font-size: 12.5px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.scales-tag.is-gray {
+  background: var(--r1-surface-sunken);
+  color: var(--r1-text-subtle);
+}
+
+.scales-tag.is-wait {
+  background: var(--r1-warning-bg);
+  color: var(--r1-text);
+}
+
+.scales-tag.is-risk {
+  background: var(--r1-danger-bg);
+  color: var(--r1-danger);
+}
+
+.scales-patient[aria-current="true"] .scales-tag {
+  background: var(--r1-surface);
+}
+
+.scales-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  border-bottom: 2px solid var(--r1-accent);
+}
+
+.scales-screen .scales-tabs button {
+  padding: 9px 14px;
+  border: 1px solid var(--r1-border-subtle);
+  border-bottom: 0;
+  border-radius: 10px 10px 0 0;
+  background: var(--r1-surface);
+  color: var(--r1-accent);
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.scales-screen .scales-tabs button[aria-pressed="true"] {
+  background: var(--r1-accent);
+  color: var(--r1-accent-contrast);
+}
+
+.scales-history {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+
+.scales-history-month h4 {
+  margin: 0 0 6px;
+  font-size: 13px;
+  color: var(--r1-text-subtle);
+}
+
+.scales-history-month ul {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.scales-history-month li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 11px 13px;
+  border: 1px solid var(--r1-border-subtle);
+  border-radius: var(--r1-radius-md);
+  background: var(--r1-surface);
+}
+
+.scales-history-month li.is-voided .scales-history-score {
+  text-decoration: line-through;
+}
+
+.scales-history-text {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+  flex: 1 1 220px;
+}
+
+.scales-history-text p {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+}
+
+.scales-history-score {
+  font-weight: 700;
+  font-size: 13.5px;
+}
+
+.scales-anamnese h4 {
+  margin: 12px 0 6px;
+}
+
+.scales-patient-text .scales-patient-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 3px;
+}
+
+.scales-patient-text .scales-patient-tags .scales-tag {
+  display: inline-block;
+}
+
+.scales-patient[aria-current="true"] .scales-patient-text .scales-tag {
+  background: var(--r1-surface);
+  color: var(--r1-text);
+}
+
+.scales-patient[aria-current="true"] .scales-patient-text .scales-tag.is-risk {
+  color: var(--r1-danger);
+}

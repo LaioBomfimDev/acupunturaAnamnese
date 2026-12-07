@@ -19,6 +19,8 @@ import { LOCAL_DEVELOPMENT_MODE } from '../lib/localDevelopmentMode';
 import { DISCIPLINE_IDS } from '../data/disciplines';
 import { APPOINTMENT_STATUS_IDS, FREEING_STATUSES, findOverlap } from '../utils/agenda';
 import { validateCompletedStart } from '../utils/completedAppointment';
+import { RESTORABLE_STATUSES } from '../utils/agendaRestore.js';
+import { RECESS_OPEN_STATUSES } from '../utils/agendaRecess.js';
 import { APPOINTMENT_TYPES, APPOINTMENT_TYPE_IDS, isTypeAllowedInArea } from '../utils/appointmentTypes.js';
 
 const LOCAL_APPOINTMENTS_KEY = 'acup_local_appointments';
@@ -405,6 +407,14 @@ export async function registerCompletedAppointment(input, { now = new Date(), kn
   );
 }
 
+export const EVOLVED_STATUS_MESSAGE = 'Este atendimento já tem evolução escrita, '
+  + 'então não pode voltar para Agendado nem virar cancelamento da clínica.';
+
+/** Trava do banco (20261207): atendimento evoluído não volta a ficar em aberto. */
+export function isEvolvedStatusError(error) {
+  return /appointment_has_evolution/.test(String(error?.message || ''));
+}
+
 /**
  * Muda o status. É o caminho normal de "cancelar": apagar destruiria o
  * histórico de que o BI depende, então cancelamento é estado, não
@@ -442,6 +452,7 @@ export async function updateAppointmentStatus(id, status, { reason = null, runti
   if (error) {
     const billingMessage = billingErrorMessage(error);
     if (billingMessage) throw new Error(billingMessage);
+    if (isEvolvedStatusError(error)) throw new Error(EVOLVED_STATUS_MESSAGE);
     if (isMissingAgendaSchemaError(error)) throw new Error(AGENDA_MIGRATION_HINT);
     if (isRlsPolicyError(error)) throw new Error(rlsUpdateMessage(error));
     throw new Error(error.message || 'Não foi possível atualizar o agendamento.');
@@ -1351,4 +1362,182 @@ export async function setPackageOutcome({ groupId, outcome, lastSessionAt }, { r
     throw new Error(error.message || 'Não foi possível registrar o desfecho.');
   }
   return true;
+}
+
+// ---------- Cancelados, descancelar e recesso (07/12/2026) ----------
+
+export const CANCELLED_LIST_LIMIT = 500;
+const RECESS_LIMIT = 1000;
+const RECESS_CHUNK = 100;
+
+function runtimeClient(runtime) {
+  return {
+    getAuthenticatedUser: runtime?.getAuthenticatedUser || getAuthenticatedUser,
+    from: runtime?.from || ((table) => supabase.from(table)),
+  };
+}
+
+function agendaReadError(error, fallback) {
+  if (isMissingAgendaSchemaError(error)) return new Error(AGENDA_MIGRATION_HINT);
+  return new Error(error.message || fallback);
+}
+
+/** Cancelados (clínica ou paciente) a partir de uma data, lidos do banco. */
+export async function listCancelledFrom({ fromIso, runtime } = {}) {
+  const from = new Date(fromIso);
+  if (Number.isNaN(from.getTime())) throw new Error('Data inicial inválida.');
+
+  const client = runtimeClient(runtime);
+  const user = await client.getAuthenticatedUser();
+
+  if (LOCAL_DEVELOPMENT_MODE && user?._isLocal) {
+    return getLocalAppointments()
+      .filter(item => item.kind !== 'block'
+        && RESTORABLE_STATUSES.includes(item.status)
+        && new Date(item.starts_at) >= from)
+      .sort((a, b) => new Date(a.starts_at) - new Date(b.starts_at))
+      .slice(0, CANCELLED_LIST_LIMIT);
+  }
+
+  const { data, error } = await client.from('appointments')
+    .select(APPOINTMENT_COLUMNS)
+    .eq('kind', 'appointment')
+    .in('status', RESTORABLE_STATUSES)
+    .gte('starts_at', from.toISOString())
+    .order('starts_at', { ascending: true })
+    .limit(CANCELLED_LIST_LIMIT);
+
+  if (error) throw agendaReadError(error, 'Não foi possível ler os cancelados.');
+  return data || [];
+}
+
+/**
+ * Volta um cancelado para "Agendado". A escrita é condicional ao status
+ * ainda ser de cancelado. Horário ocupado devolve `error.overlap`.
+ */
+export async function restoreAppointment(id, { runtime } = {}) {
+  if (!id) throw new Error('Agendamento não informado.');
+
+  const client = runtimeClient(runtime);
+  const patch = { status: 'scheduled', cancellation_reason: null };
+  const changed = 'Este atendimento não está mais cancelado. Atualize a agenda.';
+  const occupied = () => Object.assign(
+    new Error('O horário já está ocupado por outro atendimento. Escolha outro horário.'),
+    { overlap: true },
+  );
+  const user = await client.getAuthenticatedUser();
+
+  if (LOCAL_DEVELOPMENT_MODE && user?._isLocal) {
+    const list = getLocalAppointments();
+    const found = list.find(item => item.id === id);
+    if (!found || !RESTORABLE_STATUSES.includes(found.status)) throw new Error(changed);
+    if (findOverlap(list, found)) throw occupied();
+    Object.assign(found, patch, { updated_at: new Date().toISOString() });
+    saveLocalAppointments(list);
+    return found;
+  }
+
+  const { data, error } = await client.from('appointments')
+    .update(patch)
+    .eq('id', id)
+    .in('status', RESTORABLE_STATUSES)
+    .select(APPOINTMENT_COLUMNS);
+
+  if (error) {
+    const billingMessage = billingErrorMessage(error);
+    if (billingMessage) throw new Error(billingMessage);
+    if (isEvolvedStatusError(error)) throw new Error(EVOLVED_STATUS_MESSAGE);
+    if (isOverlapError(error)) throw occupied();
+    if (isRlsPolicyError(error)) throw new Error(rlsUpdateMessage(error));
+    throw new Error(error.message || 'Não foi possível voltar o atendimento.');
+  }
+
+  if (!data?.length) throw new Error(changed);
+  return data[0];
+}
+
+/** Um por um: um horário ocupado não derruba as outras sessões. */
+export async function restoreAppointments(items, { runtime } = {}) {
+  const restored = [];
+  const failed = [];
+  for (const item of items || []) {
+    try {
+      restored.push(await restoreAppointment(item.id, { runtime }));
+    } catch (error) {
+      failed.push({ appointment: item, message: error.message, overlap: error.overlap === true });
+    }
+  }
+  return { restored, failed };
+}
+
+/** Atendimentos ainda agendados no intervalo [fromIso, toIso). */
+export async function listRecessTargets({ fromIso, toIso, runtime } = {}) {
+  const client = runtimeClient(runtime);
+  const user = await client.getAuthenticatedUser();
+
+  if (LOCAL_DEVELOPMENT_MODE && user?._isLocal) {
+    return getLocalAppointments()
+      .filter(item => item.kind !== 'block'
+        && RECESS_OPEN_STATUSES.includes(item.status)
+        && new Date(item.starts_at) >= new Date(fromIso)
+        && new Date(item.starts_at) < new Date(toIso))
+      .sort((a, b) => new Date(a.starts_at) - new Date(b.starts_at));
+  }
+
+  const { data, error } = await client.from('appointments')
+    .select(APPOINTMENT_COLUMNS)
+    .eq('kind', 'appointment')
+    .in('status', RECESS_OPEN_STATUSES)
+    .gte('starts_at', fromIso)
+    .lt('starts_at', toIso)
+    .order('starts_at', { ascending: true })
+    .limit(RECESS_LIMIT);
+
+  if (error) throw agendaReadError(error, 'Não foi possível ler os atendimentos do recesso.');
+  // Lista cheia pode estar cortada: nunca cancelar sem mostrar tudo.
+  if ((data || []).length >= RECESS_LIMIT) {
+    throw new Error('Há atendimentos demais nesse intervalo. Divida o recesso em partes menores.');
+  }
+  return data || [];
+}
+
+/**
+ * Cancela pela clínica exatamente os atendimentos conferidos na tela, e só
+ * os que continuam agendados.
+ */
+export async function cancelForRecess(ids, { reason, runtime } = {}) {
+  const list = [...new Set((ids || []).filter(Boolean))];
+  if (list.length === 0) return [];
+
+  const client = runtimeClient(runtime);
+  const patch = { status: 'cancelled', cancellation_reason: reason?.trim() || null };
+  const user = await client.getAuthenticatedUser();
+
+  if (LOCAL_DEVELOPMENT_MODE && user?._isLocal) {
+    const stored = getLocalAppointments();
+    const target = stored.filter(item => list.includes(item.id) && RECESS_OPEN_STATUSES.includes(item.status));
+    target.forEach(item => Object.assign(item, patch, { updated_at: new Date().toISOString() }));
+    saveLocalAppointments(stored);
+    return target;
+  }
+
+  const cancelled = [];
+  for (let index = 0; index < list.length; index += RECESS_CHUNK) {
+    const { data, error } = await client.from('appointments')
+      .update(patch)
+      .in('id', list.slice(index, index + RECESS_CHUNK))
+      .in('status', RECESS_OPEN_STATUSES)
+      .select(APPOINTMENT_COLUMNS);
+
+    if (error) {
+      const message = billingErrorMessage(error)
+        || (isRlsPolicyError(error) ? rlsUpdateMessage(error) : error.message)
+        || 'Não foi possível cancelar os atendimentos.';
+      throw new Error(cancelled.length
+        ? `${message} ${cancelled.length} já foram cancelados antes da falha.`
+        : message);
+    }
+    cancelled.push(...(data || []));
+  }
+  return cancelled;
 }

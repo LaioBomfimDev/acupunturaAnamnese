@@ -9,6 +9,7 @@ import {
   birthdaysByDay,
   buildMonthGrid,
   deleteBlockReason,
+  findOverlap,
   getStatusLabel,
   toDayKey,
 } from '../../utils/agenda';
@@ -35,6 +36,7 @@ import {
   listPackageOutcomes,
   listSeriesFrom,
   rescheduleAppointment,
+  restoreAppointments,
   updateAppointmentDetails,
   updateAppointmentStatus,
 } from '../../services/appointmentService';
@@ -87,6 +89,15 @@ import AppointmentTypeOptions from './agenda/AppointmentTypeOptions';
 import { appointmentTypeLabel, typeAfterAreaChange } from '../../utils/appointmentTypes.js';
 import PackageSessionsDialog from './agenda/PackageSessionsDialog';
 import SessionScopeDialog from './agenda/SessionScopeDialog';
+import CancelledDialog from './agenda/CancelledDialog';
+import RecessDialog from './agenda/RecessDialog';
+import {
+  CANCELLED_TOOL_LABEL,
+  RESTORE_LABEL,
+  canRestore,
+  seriesRestoreTargets,
+} from '../../utils/agendaRestore';
+import { RECESS_TOOL_LABEL } from '../../utils/agendaRecess';
 import ScheduleEditor from './agenda/ScheduleEditor';
 import SeriesPreview from './agenda/SeriesPreview';
 import ShareAgendaPanel from './agenda/ShareAgendaPanel';
@@ -222,6 +233,8 @@ export function Agenda({ profile, onStartAppointment = null, onOpenEvolutions = 
   const [agendaSettingsAvailable, setAgendaSettingsAvailable] = useState(true);
   const [settingsNotice, setSettingsNotice] = useState('');
   const [showHolidays, setShowHolidays] = useState(false);
+  const [showCancelled, setShowCancelled] = useState(false);
+  const [showRecess, setShowRecess] = useState(false);
   const [showShare, setShowShare] = useState(false);
   const [showBirthdays, setShowBirthdays] = useState(initialShowBirthdays);
   const [showEdit, setShowEdit] = useState(false);
@@ -1089,7 +1102,10 @@ export function Agenda({ profile, onStartAppointment = null, onOpenEvolutions = 
   async function chooseScope(scope) {
     const { kind, appointment } = scopeAsk;
     setScopeAsk(null);
-    if (kind === 'cancel') {
+    if (kind === 'restore') {
+      if (scope === 'one') await restoreOne(appointment);
+      else await restoreSeries(appointment);
+    } else if (kind === 'cancel') {
       if (scope === 'one') await handleStatus(appointment, CLINIC_CANCEL_STATUS.id);
       else await handleCancelSeries(appointment);
     } else if (scope === 'one') {
@@ -1150,6 +1166,85 @@ export function Agenda({ profile, onStartAppointment = null, onOpenEvolutions = 
     }
   }
 
+  // ---------- descancelar (07/12/2026) ----------
+
+  function applyChanged(rows) {
+    if (rows.length === 0) return;
+    const byId = new Map(rows.map(item => [item.id, item]));
+    setAppointments(prev => prev.map(item => byId.get(item.id) || item));
+    setSelectedAppointment(prev => (prev ? byId.get(prev.id) || prev : prev));
+  }
+
+  async function restoreList(list) {
+    setError('');
+    setSaving(true);
+    try {
+      const result = await restoreAppointments(list);
+      applyChanged(result.restored);
+      return result;
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  /** Detalhe e janela "Cancelados": o erro volta para quem chamou mostrar. */
+  async function restoreOne(appointment) {
+    const result = await restoreList([appointment]);
+    if (result.failed.length) setError(result.failed[0].message);
+    return result;
+  }
+
+  /** Quantidade e datas vêm do banco, como em "Cancelar esta e as próximas". */
+  async function restoreSeries(appointment) {
+    let sessions;
+    try {
+      const series = await listSeriesFrom(appointment.recurrence_group_id, {
+        fromIso: appointment.starts_at,
+      });
+      sessions = seriesRestoreTargets(series, appointment);
+    } catch (err) {
+      setError(err.message || 'Não foi possível ler as sessões do pacote.');
+      return null;
+    }
+
+    if (sessions.length === 0) {
+      setError('Nenhuma sessão cancelada pela clínica neste pacote a partir desta data.');
+      return null;
+    }
+
+    const dateOf = item => new Date(item.starts_at).toLocaleDateString('pt-BR');
+    const count = sessions.length;
+    const question = count === 1
+      ? `Voltar para a agenda 1 sessão deste pacote (${dateOf(sessions[0])})?`
+      : `Voltar para a agenda ${count} sessões deste pacote (de ${dateOf(sessions[0])} a ${dateOf(sessions[count - 1])})?`;
+    if (!window.confirm(question)) return null;
+
+    const result = await restoreList(sessions);
+    if (result.failed.length) {
+      setError(result.failed.map(item => `${dateOf(item.appointment)}: ${item.message}`).join(' '));
+    }
+    return result;
+  }
+
+  function askRestore(appointment) {
+    if (appointment.recurrence_group_id && appointment.status === 'cancelled') {
+      setScopeAsk({ kind: 'restore', appointment });
+      return;
+    }
+    restoreOne(appointment);
+  }
+
+  /** Horário ocupado: leva ao dia, entra em "mover" e volta ao tocar no destino. */
+  function pickTimeToRestore(appointment) {
+    const date = new Date(appointment.starts_at);
+    setShowCancelled(false);
+    setCursor({ year: date.getFullYear(), month: date.getMonth() + 1 });
+    setSelectedKey(toDayKey(date));
+    viewTouchedRef.current = true;
+    setView('dia');
+    startMoving({ ...appointment, restoreAfterMove: true });
+  }
+
   function toggleRepeatWeekday(weekday) {
     setForm(prev => ({
       ...prev,
@@ -1183,6 +1278,22 @@ export function Agenda({ profile, onStartAppointment = null, onOpenEvolutions = 
     }
 
     const start = combineLocal(dayKey, time);
+    // Cancelado não disputa horário no banco: quem vai voltar confere antes.
+    if (appointment.restoreAfterMove) {
+      const length = new Date(appointment.ends_at) - new Date(appointment.starts_at);
+      const busyWith = findOverlap(appointments, {
+        id: appointment.id,
+        professional_id: appointment.professional_id,
+        starts_at: start.toISOString(),
+        ends_at: new Date(start.getTime() + length).toISOString(),
+      });
+      if (busyWith || toDayKey(start) < toDayKey(new Date())) {
+        setError(busyWith
+          ? 'Esse horário também está ocupado. Toque em outro.'
+          : 'Escolha um horário de hoje em diante.');
+        return;
+      }
+    }
     setSaving(true);
     try {
       const updated = await rescheduleAppointment(appointment.id, {
@@ -1203,6 +1314,7 @@ export function Agenda({ profile, onStartAppointment = null, onOpenEvolutions = 
       setMoving(null);
       setSelectedAppointment(null);
       setError('');
+      if (appointment.restoreAfterMove) await restoreOne(updated);
     } catch (err) {
       setError(err.message || 'Não foi possível remarcar.');
     } finally {
@@ -1616,6 +1728,15 @@ export function Agenda({ profile, onStartAppointment = null, onOpenEvolutions = 
         <IconCalendarCheck />
         {COMPLETED_APPOINTMENT_LABEL}
       </button>
+      <button
+        type="button"
+        className="agt-item"
+        onClick={() => setShowCancelled(true)}
+        title="Cancelados de hoje em diante, para voltar à agenda"
+      >
+        <IconCalendarCheck />
+        {CANCELLED_TOOL_LABEL}
+      </button>
       <button type="button" className="agt-item" onClick={() => setShowShare(true)}>
         <IconShare />
         Compartilhar agenda do dia
@@ -1632,6 +1753,12 @@ export function Agenda({ profile, onStartAppointment = null, onOpenEvolutions = 
         <IconFlagCalendar />
         Configurar feriados
       </button>
+      {canConfigureAgenda && (
+        <button type="button" className="agt-item" onClick={() => setShowRecess(true)}>
+          <IconFlagCalendar />
+          {RECESS_TOOL_LABEL}
+        </button>
+      )}
       {canConfigureAgenda && (
         <button
           type="button"
@@ -2177,6 +2304,18 @@ export function Agenda({ profile, onStartAppointment = null, onOpenEvolutions = 
 
               {lateEntryLabel(selectedAppointment) && (
                 <p className="ag-item-late">{lateEntryLabel(selectedAppointment)}</p>
+              )}
+
+              {canRestore(selectedAppointment) && (
+                <button
+                  type="button"
+                  className="ag-btn ag-btn--primary"
+                  disabled={saving}
+                  title="Cancelado sem querer? Volta para Agendado, sem criar evolução."
+                  onClick={() => askRestore(selectedAppointment)}
+                >
+                  {RESTORE_LABEL}
+                </button>
               )}
 
               {selectedAppointment.kind !== 'block' && (
@@ -2851,10 +2990,35 @@ export function Agenda({ profile, onStartAppointment = null, onOpenEvolutions = 
         />
       )}
 
+      {showCancelled && (
+        <CancelledDialog
+          patientName={patientName}
+          professionalName={professionalName}
+          onRestore={appointment => restoreList([appointment])}
+          onRestoreSeries={restoreSeries}
+          onPickTime={pickTimeToRestore}
+          onClose={() => setShowCancelled(false)}
+        />
+      )}
+
+      {showRecess && (
+        <RecessDialog
+          patientName={patientName}
+          professionalName={professionalName}
+          onDone={() => {
+            setSelectedAppointment(null);
+            setReloadToken(value => value + 1);
+          }}
+          onClose={() => setShowRecess(false)}
+        />
+      )}
+
       {scopeAsk && (
         <SessionScopeDialog
-          title={scopeAsk.kind === 'cancel' ? 'Cancelar pela clínica' : 'Excluir do pacote'}
-          text={scopeAsk.kind === 'cancel'
+          title={scopeAsk.kind === 'restore' ? RESTORE_LABEL : scopeAsk.kind === 'cancel' ? 'Cancelar pela clínica' : 'Excluir do pacote'}
+          text={scopeAsk.kind === 'restore'
+            ? 'Esta sessão faz parte de um pacote. Voltar só esta ou também as próximas canceladas pela clínica?'
+            : scopeAsk.kind === 'cancel'
             ? 'Esta sessão faz parte de um pacote. A clínica cancela só esta ou também as próximas? As sessões já atendidas não mudam e nenhuma sessão nova é criada.'
             : 'Esta sessão faz parte de um pacote. Excluir apaga de vez, só para erro de cadastro. Sessões já atendidas ficam.'}
           options={[

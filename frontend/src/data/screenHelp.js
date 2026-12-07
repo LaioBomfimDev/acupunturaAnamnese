@@ -499,6 +499,27 @@ export const PACIENTES_HELP = {
 
 /** Editores que abrem de dentro da Agenda (components/panels/agenda/). */
 export const AGENDA_HELP = {
+  cancelados: {
+    title: 'Cancelados e recesso',
+    summary: 'Voltar para a agenda o que foi cancelado sem querer e cancelar de uma vez os dias de recesso.',
+    actions: [
+      'No detalhe de um atendimento cancelado, tocar em “Voltar para a agenda”. Em pacote cancelado pela clínica, dá para voltar só esta sessão ou esta e as próximas.',
+      'Em Ferramentas → “Cancelados”, ver os cancelados de hoje em diante e voltar cada um. Se o horário já foi ocupado, usar “Escolher outro horário”.',
+      'Em Ferramentas → “Cadastrar recesso”, informar o primeiro e o último dia, conferir a lista e confirmar.',
+    ],
+    reading: [
+      'Quem volta fica como Agendado, no mesmo horário e no mesmo pacote.',
+      'O recesso muda os agendados da equipe toda para “Cancelado pela clínica” e marca os dias como feriado.',
+    ],
+    access: [
+      'Quem usa a Agenda volta um cancelado. O recesso é só da administração.',
+    ],
+    notes: [
+      'Dias que já passaram não voltam por aqui. O que foi apagado em “Excluir” não volta.',
+      'Agendado não vai para as Evoluções. Atendimento que já tem evolução escrita não volta.',
+      'O recesso não envia mensagem aos pacientes e não repõe sessão de pacote. Voltar um atendimento não desmarca o feriado.',
+    ],
+  },
   agendamento: {
     title: 'Novo agendamento',
     summary: 'Marcar um atendimento ou bloquear um horário, e dizer como o paciente paga: particular ou convênio.',

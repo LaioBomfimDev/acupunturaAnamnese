@@ -27,6 +27,7 @@ import {
   summarizePackageSessions,
 } from '../../../utils/agendaPackageSessions';
 import { ScreenHelp } from '../../ui/ScreenHelp';
+import PackageEditSection from './PackageEditSection';
 import { AGENDA_HELP } from '../../../data/screenHelp';
 
 // ============================================================
@@ -46,6 +47,9 @@ export default function PackageSessionsDialog({
   onSituationChange = null,
   onSessionsCancelled = null,
   onAddSessions = null,
+  schedules = [],
+  canDelete = false,
+  onSessionsEdited = null,
 }) {
   const groupId = appointment?.recurrence_group_id || null;
   const [state, setState] = useState({ groupId: null, rows: [], error: '' });
@@ -53,7 +57,8 @@ export default function PackageSessionsDialog({
   const [outcomes, setOutcomes] = useState([]);
   const [outcomesError, setOutcomesError] = useState('');
   const [busy, setBusy] = useState(false);
-  const dismiss = useDismiss({ onClose, busy });
+  const [editing, setEditing] = useState(false);
+  const dismiss = useDismiss({ onClose, busy: busy || editing });
   const [actionError, setActionError] = useState('');
   // Depois de Acabou/Pausou/Parou com sessões ainda marcadas: pergunta se cancela.
   const [askCancel, setAskCancel] = useState(null);
@@ -116,6 +121,16 @@ export default function PackageSessionsDialog({
       setActionError(err.message || 'Não foi possível registrar a situação do pacote.');
     } finally {
       setBusy(false);
+    }
+  }
+
+  async function handleEdited(result) {
+    setAskCancel(null);
+    onSessionsEdited?.(result);
+    try {
+      setState({ groupId, rows: await listSeriesSessions(groupId), error: '' });
+    } catch (err) {
+      setState({ groupId, rows: [], error: err.message || 'Não foi possível ler as sessões do pacote.' });
     }
   }
 
@@ -184,6 +199,15 @@ export default function PackageSessionsDialog({
 
               {note && <p className="ag-note">{note}</p>}
 
+              <PackageEditSection
+                rows={state.rows}
+                schedules={schedules}
+                canDelete={canDelete}
+                disabled={busy}
+                onBusyChange={setEditing}
+                onChanged={handleEdited}
+              />
+
               <section className="agpk-situation" aria-label={PACKAGE_SITUATION_TITLE}>
                 <div className="agpk-situation-head">
                   <h4 className="agpk-situation-title">{PACKAGE_SITUATION_TITLE}</h4>
@@ -219,7 +243,7 @@ export default function PackageSessionsDialog({
                   )}
                 </div>
                 <p className="agpk-situation-note">
-                  Só registra o que aconteceu com o pacote. Não muda o cadastro do paciente: não exclui nem inativa.
+                  Opcional: não precisa marcar nada para mudar o dia. Só registra o que aconteceu com o pacote. Não muda o cadastro do paciente: não exclui nem inativa.
                 </p>
                 {outcomesError && <div className="ag-alert" role="alert">{outcomesError}</div>}
                 {actionError && <div className="ag-alert" role="alert">{actionError}</div>}

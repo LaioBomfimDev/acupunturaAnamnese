@@ -3053,6 +3053,23 @@ export function Agenda({ profile, onStartAppointment = null, onOpenEvolutions = 
           onClose={() => setPackageOf(null)}
           onOpenSession={openPackageSession}
           onSituationChange={row => setEndingOutcomes(prev => [row, ...prev])}
+          schedules={schedules}
+          canDelete={canDeleteAppointment}
+          onSessionsEdited={({ changed, deleted }) => {
+            const gone = new Set(deleted.map(item => item.id));
+            const byId = new Map(changed.map(item => [item.id, item]));
+            // Quem mudou de dia pode ter entrado no mês que está na tela.
+            const merge = prev => {
+              const known = new Set(prev.map(item => item.id));
+              return [
+                ...prev.filter(item => !gone.has(item.id)).map(item => byId.get(item.id) || item),
+                ...changed.filter(item => !known.has(item.id)),
+              ];
+            };
+            setAppointments(merge);
+            setEndingRows(prev => (prev ? merge(prev) : prev));
+            setSelectedAppointment(null);
+          }}
           onSessionsCancelled={cancelled => {
             const byId = new Map(cancelled.map(item => [item.id, item]));
             setAppointments(prev => prev.map(item => byId.get(item.id) || item));

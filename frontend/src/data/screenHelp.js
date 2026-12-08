@@ -549,6 +549,9 @@ export const AGENDA_HELP = {
     summary: 'Todas as sessões marcadas juntas na Agenda para este paciente, da primeira à última, para controlar o pacote sem sair da Agenda.',
     actions: [
       'Abrir pelo botão “Ver sessões do pacote”, no detalhe de qualquer sessão de um pacote.',
+      'Em “Mexer no pacote”, “Mudar dia e horário” leva as sessões que ainda vão acontecer para o novo dia: conferir as datas e confirmar. Não precisa marcar situação do pacote.',
+      'Quem vem em mais de um horário escolhe qual deles muda.',
+      '“Excluir pacote…” (administração e recepção) apaga o que ainda vai acontecer, digitando “excluir”. É só para pacote marcado errado.',
       'Tocar numa sessão da lista: a janela fecha, a Agenda vai para o dia dela e abre o detalhe daquela sessão.',
     ],
     reading: [
@@ -563,6 +566,7 @@ export const AGENDA_HELP = {
       'Quem usa a Agenda vê a lista. Nenhum valor ou pagamento aparece aqui.',
     ],
     notes: [
+      'Mudar dia e horário não toca no que já aconteceu. Data com horário ocupado fica como está. Nenhuma mensagem é enviada ao paciente.',
       'A lista mostra o pacote da Agenda, as sessões marcadas juntas. O pagamento do pacote fica no Financeiro e pode ser diferente: tem paciente que paga tudo no início, tudo no fim ou a cada sessão atendida.',
       'A linha “sessão 3 de 10” do detalhe vem do pacote do Financeiro; a lista desta janela vem da Agenda.',
     ],

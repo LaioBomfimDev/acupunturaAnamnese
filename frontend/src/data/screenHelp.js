@@ -505,7 +505,7 @@ export const AGENDA_HELP = {
     actions: [
       'No detalhe de um atendimento cancelado, tocar em “Voltar para a agenda”. Em pacote cancelado pela clínica, dá para voltar só esta sessão ou esta e as próximas.',
       'Em Ferramentas → “Cancelados”, ver os cancelados de hoje em diante e voltar cada um. Se o horário já foi ocupado, usar “Escolher outro horário”.',
-      'Em Ferramentas → “Cadastrar recesso”, informar o primeiro e o último dia, conferir a lista e confirmar.',
+      'Em Ferramentas → “Cadastrar recesso”, informar o primeiro e o último dia, conferir a lista e confirmar. Tirar a marca de um paciente mantém tudo dele marcado.',
     ],
     reading: [
       'Quem volta fica como Agendado, no mesmo horário e no mesmo pacote.',

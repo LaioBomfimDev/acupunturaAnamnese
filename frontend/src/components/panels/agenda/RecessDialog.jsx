@@ -10,7 +10,9 @@ import {
   appointmentCountLabel,
   recessDays,
   recessRange,
+  groupRecessTargets,
   recessReason,
+  splitRecessTargets,
   validateRecess,
 } from '../../../utils/agendaRecess';
 import { CANCELLED_TOOL_LABEL } from '../../../utils/agendaRestore';
@@ -27,16 +29,31 @@ const dayTime = iso => new Date(iso).toLocaleString('pt-BR', {
 export default function RecessDialog({ patientName, professionalName, onDone, onClose }) {
   const [form, setForm] = useState({ from: '', to: '', name: 'Recesso' });
   const [preview, setPreview] = useState(null);
+  // Pacientes que NÃO entram no recesso: seguem com tudo marcado.
+  const [kept, setKept] = useState(() => new Set());
   const [result, setResult] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const dismiss = useDismiss({ onClose, busy, guardUnsaved: true });
 
+  const split = splitRecessTargets(preview || [], kept);
+  const groups = groupRecessTargets(preview || []);
+
   function change(field, value) {
     setForm(prev => ({ ...prev, [field]: value }));
     // Mudou a faixa: a conferência anterior não vale mais.
     setPreview(null);
+    setKept(new Set());
     setError('');
+  }
+
+  function toggleKept(key) {
+    setKept(prev => {
+      const next = new Set(prev);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      return next;
+    });
   }
 
   async function handlePreview(event) {
@@ -65,8 +82,9 @@ export default function RecessDialog({ patientName, professionalName, onDone, on
       for (const day of recessDays(form.from, form.to)) {
         if (!marked.has(day)) await saveHoliday({ day, name: form.name });
       }
-      const cancelled = await cancelForRecess(preview.map(item => item.id), { reason: recessReason(form.name) });
-      setResult(`Dias marcados. ${appointmentCountLabel(cancelled.length)} ${cancelled.length === 1 ? 'cancelado' : 'cancelados'} pela clínica.`);
+      const cancelled = await cancelForRecess(split.cancel.map(item => item.id), { reason: recessReason(form.name) });
+      const stayed = split.keep.length ? ` ${appointmentCountLabel(split.keep.length)} ${split.keep.length === 1 ? 'foi mantido' : 'foram mantidos'}.` : '';
+      setResult(`Dias marcados. ${appointmentCountLabel(cancelled.length)} ${cancelled.length === 1 ? 'cancelado' : 'cancelados'} pela clínica.${stayed}`);
       dismiss.markSaved();
       onDone(cancelled);
     } catch (err) {
@@ -119,27 +137,41 @@ export default function RecessDialog({ patientName, professionalName, onDone, on
                   <p className="ag-note">
                     {preview.length === 0
                       ? 'Nenhum atendimento agendado nesses dias. Os dias ficam marcados na agenda.'
-                      : `${appointmentCountLabel(preview.length)} de toda a equipe ${preview.length === 1 ? 'vira' : 'viram'} “Cancelado pela clínica”. Não vai para Evoluções e não cobra. Sessão de pacote não é reposta.`}
+                      : 'Tire a marca de quem vai ser atendido normalmente: esses pacientes seguem com tudo marcado. Quem fica marcado vira “Cancelado pela clínica”, não vai para Evoluções, não cobra e sessão de pacote não é reposta.'}
                   </p>
                   <ul className="agx-list">
-                    {preview.map(item => (
-                      <li key={item.id} className="agx-row">
-                        <div className="agx-info">
-                          <b>{patientName(item.patient_id)}</b>
-                          <span>
-                            {dayTime(item.starts_at)} · {professionalName(item.professional_id)}
-                            {item.recurrence_group_id ? ' · pacote' : ''}
-                          </span>
-                        </div>
-                      </li>
-                    ))}
+                    {groups.map(group => {
+                      const stays = kept.has(group.key);
+                      return (
+                        <li key={group.key} className="agx-row" data-kept={stays || undefined}>
+                          <label className="agx-check">
+                            <input
+                              type="checkbox"
+                              checked={!stays}
+                              disabled={busy}
+                              onChange={() => toggleKept(group.key)}
+                              aria-label={`Cancelar os atendimentos de ${patientName(group.patientId)}`}
+                            />
+                            <span className="agx-info">
+                              <b>{patientName(group.patientId)}</b>
+                              <span>
+                                {group.items.map(item => (
+                                  `${dayTime(item.starts_at)} · ${professionalName(item.professional_id)}${item.recurrence_group_id ? ' · pacote' : ''}`
+                                )).join(' | ')}
+                              </span>
+                              {stays && <span className="agx-kept">Fica: segue com tudo marcado.</span>}
+                            </span>
+                          </label>
+                        </li>
+                      );
+                    })}
                   </ul>
                   <button type="button" className="ag-btn ag-btn--primary" onClick={handleConfirm} disabled={busy}>
                     {busy
                       ? 'Gravando…'
-                      : preview.length === 0
+                      : split.cancel.length === 0
                         ? 'Marcar os dias'
-                        : `Cancelar ${appointmentCountLabel(preview.length)} e marcar os dias`}
+                        : `Cancelar ${appointmentCountLabel(split.cancel.length)} e marcar os dias`}
                   </button>
                 </>
               )}

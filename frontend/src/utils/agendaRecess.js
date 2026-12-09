@@ -67,3 +67,31 @@ export function recessReason(name) {
 export function appointmentCountLabel(count) {
   return count === 1 ? '1 atendimento' : `${count} atendimentos`;
 }
+
+/**
+ * Atendimentos conferidos, um grupo por paciente (na ordem do primeiro
+ * horário). A escolha de quem fica é por paciente: sai tudo dele na faixa.
+ */
+export function groupRecessTargets(targets) {
+  const groups = new Map();
+  for (const item of (Array.isArray(targets) ? targets : [])) {
+    const key = item.patient_id || `sem-paciente-${item.id}`;
+    const group = groups.get(key) || { key, patientId: item.patient_id || null, items: [] };
+    group.items.push(item);
+    groups.set(key, group);
+  }
+  return [...groups.values()]
+    .map(group => ({ ...group, items: group.items.sort((a, b) => new Date(a.starts_at) - new Date(b.starts_at)) }))
+    .sort((a, b) => new Date(a.items[0].starts_at) - new Date(b.items[0].starts_at));
+}
+
+/** Divide o que foi conferido entre o que será cancelado e o que fica (pacientes mantidos). */
+export function splitRecessTargets(targets, keptKeys) {
+  const kept = keptKeys instanceof Set ? keptKeys : new Set(keptKeys || []);
+  const list = Array.isArray(targets) ? targets : [];
+  const keyOf = item => item.patient_id || `sem-paciente-${item.id}`;
+  return {
+    cancel: list.filter(item => !kept.has(keyOf(item))),
+    keep: list.filter(item => kept.has(keyOf(item))),
+  };
+}

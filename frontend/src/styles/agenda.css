@@ -4225,3 +4225,8 @@
 .agpk-move-list li[data-conflict] span {
   text-decoration: line-through;
 }
+
+.agx-check { display: flex; align-items: flex-start; gap: 10px; width: 100%; cursor: pointer; }
+.agx-check input { flex: 0 0 auto; width: 20px; height: 20px; margin-top: 2px; }
+.agx-row[data-kept] .agx-info b { text-decoration: none; }
+.agx-info span.agx-kept { color: var(--r1-accent-strong); font-weight: 600; }

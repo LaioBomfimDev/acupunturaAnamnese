@@ -7,6 +7,8 @@ import { canRestore, seriesRestoreTargets } from '../../src/utils/agendaRestore.
 import {
   RECESS_MAX_DAYS,
   appointmentCountLabel,
+  groupRecessTargets,
+  splitRecessTargets,
   recessDays,
   recessRange,
   recessReason,
@@ -82,4 +84,23 @@ test('a Agenda liga os botões e o recesso é só da administração', async () 
   assert.match(src, /canRestore\(selectedAppointment\)/);
   assert.match(src, /<CancelledDialog/);
   assert.match(src, /canConfigureAgenda && \(\r?\n\s*<button type="button" className="agt-item" onClick=\{\(\) => setShowRecess\(true\)\}>/);
+});
+
+test('recesso: quem fica fora do recesso mantém tudo marcado', () => {
+  const item = (id, patient, day) => ({ id, patient_id: patient, starts_at: at(day) });
+  const targets = [item('a1', 'ana', 20), item('b1', 'bia', 18), item('a2', 'ana', 27)];
+  const groups = groupRecessTargets(targets);
+  assert.deepEqual(groups.map(group => group.key), ['bia', 'ana']);
+  assert.deepEqual(groups[1].items.map(entry => entry.id), ['a1', 'a2']);
+  const split = splitRecessTargets(targets, new Set(['ana']));
+  assert.deepEqual(split.cancel.map(entry => entry.id), ['b1']);
+  assert.deepEqual(split.keep.map(entry => entry.id), ['a1', 'a2']);
+  assert.equal(splitRecessTargets(targets, new Set()).keep.length, 0, 'por padrão todos entram');
+});
+
+test('a janela do recesso grava só o que não foi mantido', async () => {
+  const src = await read('../../src/components/panels/agenda/RecessDialog.jsx');
+  assert.match(src, /cancelForRecess\(split\.cancel\.map/);
+  assert.match(src, /type="checkbox"/);
+  assert.doesNotMatch(src, /cancelForRecess\(preview\.map/);
 });

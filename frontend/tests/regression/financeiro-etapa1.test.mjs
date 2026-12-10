@@ -352,3 +352,35 @@ test('visual: ação na cor da clínica, nada de petróleo fixo nem altura crua 
   assert.match(css, /\.fin-choice\[aria-pressed='true'\] \{[^}]*background: var\(--r1-accent\)/);
   assert.doesNotMatch(css.replace(/@media[^{]*\{/g, ''), /\b\d+(?:\.\d+)?(vh|svh|dvh)\b/);
 });
+
+test('saída fixa a cada N meses: anual, trimestral e de 5 em 5 contam do primeiro vencimento', () => {
+  // Anual (IPTU): só no mês do primeiro vencimento, em qualquer janela.
+  const iptu = { frequency: 'monthly', every_months: 12, day_of_month: 10, starts_on: '2027-01-10' };
+  assert.deepEqual(finance.recurringOccurrences(iptu, '2026-12-01', '2028-01-31'), ['2027-01-10', '2028-01-10']);
+  assert.deepEqual(finance.recurringOccurrences(iptu, '2027-02-01', '2027-12-31'), []);
+  // Trimestral (dedetização): janela que começa no meio não desalinha.
+  const dedet = { frequency: 'monthly', every_months: 3, day_of_month: 31, starts_on: '2026-11-30' };
+  assert.deepEqual(finance.recurringOccurrences(dedet, '2027-01-01', '2027-06-30'), ['2027-02-28', '2027-05-31']);
+  // De 5 em 5 meses (ar-condicionado) atravessa o ano.
+  const ar = { frequency: 'monthly', every_months: 5, day_of_month: 15, starts_on: '2026-10-15' };
+  assert.deepEqual(finance.recurringOccurrences(ar, '2026-10-01', '2027-12-31'), ['2026-10-15', '2027-03-15', '2027-08-15']);
+  assert.deepEqual(finance.recurringOccurrences(ar, '2027-04-01', '2027-12-31'), ['2027-08-15']);
+  // Sem every_months (saída antiga) segue todo mês.
+  assert.deepEqual(
+    finance.recurringOccurrences({ frequency: 'monthly', day_of_month: 5, starts_on: '2026-09-01' }, '2026-09-01', '2026-11-30'),
+    ['2026-09-05', '2026-10-05', '2026-11-05'],
+  );
+  assert.equal(finance.describeRecurring(iptu), 'uma vez por ano, dia 10');
+  assert.equal(finance.describeRecurring(ar), 'a cada 5 meses, dia 15');
+  assert.equal(finance.periodChoiceOf(iptu), 'every12');
+  assert.equal(finance.periodChoiceOf(ar), 'everyN');
+  assert.equal(finance.periodChoiceOf({ frequency: 'weekly' }), 'weekly');
+});
+
+test('saída fixa a cada N meses: formulário e migration andam juntos', async () => {
+  const form = await read('src/components/financeiro/FinanceConfig.jsx');
+  const sql = await read('../supabase/migrations/20261210_financeiro_saida_periodica.sql');
+  assert.match(form, /every_months: every/);
+  assert.match(sql, /every_months SMALLINT NOT NULL DEFAULT 1/);
+  assert.match(sql, /every_months = 1 OR frequency = 'monthly'/);
+});

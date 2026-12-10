@@ -15,6 +15,7 @@ import {
   PAYOUT_BASIS,
   PAYOUT_MODES,
   RECURRING_FREQUENCIES,
+  RECURRING_PERIODS,
   WEEKDAYS,
   baseRuleOf,
   centsToInput,
@@ -26,6 +27,8 @@ import {
   packageSizeInfo,
   parseBRLInput,
   payableMembers,
+  periodChoiceOf,
+  recurringEvery,
   resolvePrice,
   simulateClosedPackage,
 } from '../../utils/finance';
@@ -857,7 +860,7 @@ export function RecebimentoConfig({ fin }) {
 
 // ---------- Saídas fixas e categorias ----------
 
-const EMPTY_RECURRING = { description: '', category_id: '', amount: '', varies: false, frequency: 'monthly', day: '5', weekday: '5', starts_on: '' };
+const EMPTY_RECURRING = { description: '', category_id: '', amount: '', varies: false, period: 'monthly', everyN: '5', day: '5', weekday: '5', starts_on: '' };
 
 function RecurringForm({ fin, rec, onDone }) {
   const categories = fin.data.categories.filter(row => row.active && row.system_key !== 'avulsa');
@@ -866,7 +869,8 @@ function RecurringForm({ fin, rec, onDone }) {
     category_id: rec.category_id,
     amount: centsToInput(rec.amount_cents),
     varies: Boolean(rec.amount_varies) || rec.amount_cents == null,
-    frequency: rec.frequency,
+    period: periodChoiceOf(rec),
+    everyN: String(recurringEvery(rec)),
     day: rec.day_of_month != null ? String(rec.day_of_month) : '5',
     weekday: rec.weekday != null ? String(rec.weekday) : '5',
     starts_on: rec.starts_on,
@@ -877,8 +881,16 @@ function RecurringForm({ fin, rec, onDone }) {
   const typed = parseBRLInput(form.amount);
   const cents = form.varies ? (typed > 0 ? typed : null) : typed;
   const amountOk = form.varies ? (!form.amount.trim() || typed > 0) : cents > 0;
-  const valid = form.description.trim() && form.category_id && amountOk && form.starts_on
-    && (form.frequency !== 'monthly' || (Number(form.day) >= 1 && Number(form.day) <= 31));
+  // Por mês: todo mês, a cada N meses (trimestral, anual, de 5 em 5…) ou
+  // por semana. A cada N meses o dia vem do primeiro vencimento.
+  const weekly = form.period === 'weekly' || form.period === 'biweekly';
+  const preset = RECURRING_PERIODS.find(option => option.id === form.period);
+  const every = weekly ? 1 : (preset?.every ?? Number(form.everyN));
+  const everyOk = weekly || (Number.isInteger(every) && every >= 1 && every <= 60);
+  const dayOfStart = Number(String(form.starts_on).slice(8, 10));
+  const dayValue = every > 1 ? dayOfStart : Number(form.day);
+  const valid = form.description.trim() && form.category_id && amountOk && form.starts_on && everyOk
+    && (weekly || (dayValue >= 1 && dayValue <= 31));
 
   function save() {
     run(() => saveRecurring({
@@ -887,9 +899,10 @@ function RecurringForm({ fin, rec, onDone }) {
       category_id: form.category_id,
       amount_cents: cents,
       amount_varies: form.varies,
-      frequency: form.frequency,
-      day_of_month: form.frequency === 'monthly' ? Number(form.day) : null,
-      weekday: form.frequency === 'monthly' ? null : Number(form.weekday),
+      frequency: weekly ? form.period : 'monthly',
+      every_months: every,
+      day_of_month: weekly ? null : dayValue,
+      weekday: weekly ? Number(form.weekday) : null,
       starts_on: form.starts_on,
       active: true,
     }), `Saída fixa salva: ${form.description.trim()}.`, onDone);
@@ -914,16 +927,23 @@ function RecurringForm({ fin, rec, onDone }) {
         </label>
         <label className="gt-field" htmlFor="fin-rec-frequency">
           Quando
-          <select id="fin-rec-frequency" className="gt-select" value={form.frequency} onChange={event => set({ frequency: event.target.value })}>
-            {RECURRING_FREQUENCIES.map(option => <option key={option.id} value={option.id}>{option.label}</option>)}
+          <select id="fin-rec-frequency" className="gt-select" value={form.period} onChange={event => set({ period: event.target.value })}>
+            {RECURRING_PERIODS.map(option => <option key={option.id} value={option.id}>{option.label}</option>)}
           </select>
         </label>
-        {form.frequency === 'monthly' ? (
+        {form.period === 'everyN' && (
+          <label className="gt-field" htmlFor="fin-rec-every">
+            De quantos em quantos meses
+            <input id="fin-rec-every" className="gt-select" inputMode="numeric" value={form.everyN} onChange={event => set({ everyN: event.target.value.replace(/\D/g, '') })} />
+          </label>
+        )}
+        {!weekly && every === 1 && (
           <label className="gt-field" htmlFor="fin-rec-day">
             Todo dia
             <input id="fin-rec-day" className="gt-select" inputMode="numeric" value={form.day} onChange={event => set({ day: event.target.value.replace(/\D/g, '') })} />
           </label>
-        ) : (
+        )}
+        {weekly && (
           <label className="gt-field" htmlFor="fin-rec-weekday">
             Dia da semana
             <select id="fin-rec-weekday" className="gt-select" value={form.weekday} onChange={event => set({ weekday: event.target.value })}>
@@ -932,7 +952,7 @@ function RecurringForm({ fin, rec, onDone }) {
           </label>
         )}
         <label className="gt-field" htmlFor="fin-rec-start">
-          A partir de
+          {!weekly && every > 1 ? 'Primeiro vencimento' : 'A partir de'}
           <input id="fin-rec-start" type="date" className="gt-select" value={form.starts_on} onChange={event => set({ starts_on: event.target.value })} />
         </label>
       </div>

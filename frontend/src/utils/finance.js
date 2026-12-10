@@ -822,13 +822,20 @@ export function recurringOccurrences(rec, from, to) {
   const days = [];
 
   if (rec.frequency === 'monthly') {
-    let { year, month } = parts(start);
+    // A cada N meses (trimestral = 3, anual = 12): conta a partir do mês do
+    // primeiro vencimento (`starts_on`), nunca do mês que a tela está vendo.
+    const every = recurringEvery(rec);
+    const anchor = parts(rec.starts_on);
+    const first = parts(start);
+    const behind = (first.year - anchor.year) * 12 + (first.month - anchor.month);
+    let index = anchor.year * 12 + (anchor.month - 1) + Math.max(0, Math.floor(behind / every)) * every;
     for (let guard = 0; guard < 600; guard += 1) {
+      const year = Math.floor(index / 12);
+      const month = (index % 12) + 1;
       const day = toKey(year, month, Math.min(rec.day_of_month, daysInMonth(year, month)));
       if (day > end) break;
       if (day >= start) days.push(day);
-      month += 1;
-      if (month > 12) { month = 1; year += 1; }
+      index += every;
     }
     return days;
   }
@@ -848,8 +855,39 @@ export function recurringOccurrences(rec, from, to) {
   return days;
 }
 
+/** De quantos em quantos meses a saída fixa vence (1 = todo mês). */
+export function recurringEvery(rec) {
+  const every = Number(rec?.every_months);
+  return Number.isInteger(every) && every >= 1 ? every : 1;
+}
+
+/** Atalhos da saída fixa por mês; "outro" deixa escrever o número de meses. */
+export const RECURRING_PERIODS = [
+  { id: 'monthly', label: 'Todo mês', every: 1 },
+  { id: 'every2', label: 'A cada 2 meses', every: 2 },
+  { id: 'every3', label: 'A cada 3 meses (trimestral)', every: 3 },
+  { id: 'every4', label: 'A cada 4 meses', every: 4 },
+  { id: 'every6', label: 'A cada 6 meses (semestral)', every: 6 },
+  { id: 'every12', label: 'Uma vez por ano (anual)', every: 12 },
+  { id: 'everyN', label: 'Outro intervalo em meses…', every: null },
+  { id: 'weekly', label: 'Toda semana' },
+  { id: 'biweekly', label: 'A cada 15 dias' },
+];
+
+/** Escolha da tela a partir do que está gravado. */
+export function periodChoiceOf(rec) {
+  if (rec.frequency !== 'monthly') return rec.frequency;
+  const every = recurringEvery(rec);
+  return RECURRING_PERIODS.find(option => option.every === every)?.id || 'everyN';
+}
+
 export function describeRecurring(rec) {
-  if (rec.frequency === 'monthly') return `todo dia ${rec.day_of_month}`;
+  if (rec.frequency === 'monthly') {
+    const every = recurringEvery(rec);
+    if (every === 12) return `uma vez por ano, dia ${rec.day_of_month}`;
+    if (every > 1) return `a cada ${every} meses, dia ${rec.day_of_month}`;
+    return `todo dia ${rec.day_of_month}`;
+  }
   const weekday = WEEKDAYS[rec.weekday] || '';
   const article = rec.weekday === 0 || rec.weekday === 6 ? 'todo' : 'toda';
   return rec.frequency === 'weekly' ? `${article} ${weekday}` : `a cada 15 dias, ${weekday}`;

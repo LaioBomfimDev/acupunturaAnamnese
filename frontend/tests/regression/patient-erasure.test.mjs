@@ -66,6 +66,11 @@ const SURVEY_REPLACED = new Map([[
 // Entrar aqui exige motivo; tabela nova de paciente entra na exclusão.
 const KEPT_ON_PURPOSE = {
   aba_supervision_records: 'SUP-1/2: anonimiza vínculo e textos, preserva horas e carimbos do profissional',
+  // Assinaturas eletrônicas (20261210b): o pedido assinado é prova do que a pessoa
+  // aceitou e precisa ficar pelo prazo de guarda (a definir com o jurídico);
+  // o paciente é anonimizado pela exclusão e a trilha (esign_events) guarda só
+  // identificadores, sem nome nem CPF.
+  esign_requests: 'prova do documento assinado: fica pelo prazo de guarda, com o paciente anonimizado',
   patient_deletion_requests:
     'é a própria solicitação: append-only, FK RESTRICT, registro de que a exclusão aconteceu',
   // Financeiro (20261023): registro de dinheiro fica, a contabilidade

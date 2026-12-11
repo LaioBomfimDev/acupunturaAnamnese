@@ -31,6 +31,12 @@ verify_jwt = false
 [functions.interview-link]
 verify_jwt = false
 
+# Documentos e assinaturas eletrônicas: o paciente ou o responsável lê e
+# assina pelo link, sem conta. O token do link, o código de acesso + CPF
+# e os limites persistentes ficam dentro do handler (esign-portal/index.ts).
+[functions.esign-portal]
+verify_jwt = false
+
 # Consulta online: o paciente entra pelo link do agendamento, sem conta.
 # O lado de quem atende valida o JWT e os bloqueios de conta dentro do
 # handler (online-consultation/index.ts).

@@ -129,6 +129,10 @@ const PUBLIC_FUNCTIONS = {
     motivo: 'o paciente entra na consulta pelo link do agendamento, sem conta; o lado de quem atende confere a sessão no handler',
     prova: /token[\s\S]*const caller = await getCallerProfile\(req, \w+\);/,
   },
+  'esign-portal': {
+    motivo: 'paciente ou responsável lê e assina o documento pelo link, sem conta; vale o token do link e, para assinar, código de acesso + CPF conferidos no banco',
+    prova: /'esign_portal_open'[\s\S]*'esign_portal_authorize'[\s\S]*'esign_portal_sign'/,
+  },
 };
 
 // Conferem a sessão, mas sem assertEdgeAccess, de propósito.
@@ -165,7 +169,7 @@ const ACCOUNT_GATE = /assertEdgeAccess\(caller\.profile, caller\.claims\)/;
 
 test('KEYS-1: toda função publicada tem bloco próprio no config.toml com verify_jwt = false', () => {
   const functions = publishedFunctions();
-  assert.equal(functions.length, 23, 'mudou o número de funções: confira a lista de republicar do review');
+  assert.equal(functions.length, 24, 'mudou o número de funções: confira a lista de republicar do review');
   const notFalse = functions.filter(name => verifyJwtOf(name) !== 'false');
   assert.deepEqual(notFalse, [], 'sem bloco, o padrão é verify_jwt = true e o gateway barra a chave nova');
 });

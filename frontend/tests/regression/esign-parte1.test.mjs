@@ -31,6 +31,7 @@ import * as esign from '../../src/utils/esign.js';
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const read = file => readFile(path.join(root, file), 'utf8');
 const sql = await read('../supabase/migrations/20261210b_assinaturas_parte1.sql');
+const sqlPart2 = await read('../supabase/migrations/20261210c_assinaturas_parte2.sql');
 const service = await read('src/services/esignService.js');
 const utilSource = await read('src/utils/esign.js');
 
@@ -54,9 +55,13 @@ function functionBody(name) {
   return sql.slice(from, end);
 }
 
-function checkList(constraint) {
-  const match = new RegExp(`CONSTRAINT ${constraint}[\\s\\S]*?IN \\(([^)]*)\\)`).exec(stripSqlComments(sql));
-  assert.ok(match, `${constraint} existe`);
+// `source` e `last`: a parte 2 refaz o CHECK dos eventos (DROP + ADD) com os
+// tipos novos; a lista valendo é a ÚLTIMA definição entre as duas migrações.
+function checkList(constraint, source = sql, last = false) {
+  const pattern = new RegExp(`CONSTRAINT ${constraint}[\\s\\S]*?IN \\(([^)]*)\\)`, 'g');
+  const matches = [...stripSqlComments(source).matchAll(pattern)];
+  assert.ok(matches.length > 0, `${constraint} existe`);
+  const match = last ? matches[matches.length - 1] : matches[0];
   return [...match[1].matchAll(/'([^']+)'/g)].map(item => item[1]);
 }
 
@@ -182,7 +187,7 @@ test('a tela e o banco usam as mesmas listas fechadas', () => {
   same('papel de quem assina', esign.ESIGN_SIGNER_ROLES.map(item => item.value), checkList('esign_requests_role_check'));
   same('situação do pedido', esign.ESIGN_REQUEST_STATUSES.map(item => item.value), checkList('esign_requests_status_check'));
   same('situação da versão', esign.ESIGN_VERSION_STATUSES.map(item => item.value), checkList('esign_versions_status_check'));
-  same('tipos de evento', Object.keys(esign.ESIGN_EVENT_LABELS), checkList('esign_events_kind_check'));
+  same('tipos de evento', Object.keys(esign.ESIGN_EVENT_LABELS), checkList('esign_events_kind_check', `${sql}\n${sqlPart2}`, true));
   assert.deepEqual(
     [...esign.ESIGN_CLOSED_STATUSES].sort(),
     ['cancelled', 'refused', 'signed', 'superseded'],
@@ -325,7 +330,9 @@ test('datas e contagens: o dia do calendário não anda por causa de fuso, e fal
 test('o serviço só chama as RPCs esign_ liberadas, nunca lê tabela, nunca cai em fallback local', () => {
   const called = new Set([...service.matchAll(/(?:call|supabase\.rpc)\(\s*'(\w+)'/g)].map(item => item[1]));
   assert.ok(called.size >= 10, 'o leitor acha as chamadas');
-  for (const name of called) assert.ok(PUBLIC_RPCS.includes(name), `${name} é uma RPC liberada na migration`);
+  // A parte 2 acrescenta três RPCs da administração (baixar o assinado, liberar, ler respostas).
+  const allowed = [...PUBLIC_RPCS, 'esign_read_final', 'esign_release_request', 'esign_read_responses'];
+  for (const name of called) assert.ok(allowed.includes(name), `${name} é uma RPC liberada na migration`);
   for (const name of PUBLIC_RPCS) assert.ok(called.has(name), `${name} tem função no serviço`);
   assert.doesNotMatch(service, /\.from\(/, 'as tabelas não têm leitura direta');
   assert.doesNotMatch(service, /localStorage|sessionStorage/, 'prova de assinatura nunca fica no aparelho');

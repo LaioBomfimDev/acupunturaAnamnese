@@ -1,6 +1,7 @@
 // ============================================================
-// UTILS: Documentos e assinaturas eletrônicas (parte 1 — base)
-// Migração: supabase/migrations/20261210b_assinaturas_parte1.sql
+// UTILS: Documentos e assinaturas eletrônicas (partes 1 e 2)
+// Migrações: supabase/migrations/20261210b_assinaturas_parte1.sql e
+//            supabase/migrations/20261210c_assinaturas_parte2.sql
 //
 // As listas fechadas abaixo ESPELHAM os CHECKs do banco (mudou um, muda o
 // outro; o teste tests/regression/esign-parte1.test.mjs confere). O banco
@@ -72,8 +73,7 @@ export const ESIGN_PORTAL_STATES = {
   inactive: 'Código desativado',
 };
 
-// Eventos da trilha (esign_events_kind_check). Os de "parte 2" já existem no
-// banco para a assinatura pelo portal; a parte 1 só grava os de cima.
+// Eventos da trilha (esign_events_kind_check, última definição na parte 2).
 export const ESIGN_EVENT_LABELS = {
   documento_criado: 'Documento criado',
   versao_criada: 'Versão criada',
@@ -96,7 +96,61 @@ export const ESIGN_EVENT_LABELS = {
   duvida_registrada: 'Dúvida registrada',
   pedido_travado: 'Pedido bloqueado',
   pedido_liberado: 'Pedido liberado',
+  pdf_final_gerado: 'PDF final gerado',
+  pdf_final_baixado: 'PDF final baixado',
+  evidencias_baixadas: 'Relatório de evidências baixado',
 };
+
+// Vínculo de quem assina com o paciente (esign_signatures_relation_check).
+// É DECLARADO por quem assina: o sistema não comprova (a folha de
+// formalização diz isso). Cada papel só aceita os seus (esign_signatures_pair_check).
+export const ESIGN_RELATIONS = [
+  { value: 'proprio_paciente', label: 'O próprio paciente', role: 'patient' },
+  { value: 'mae', label: 'Mãe', role: 'guardian' },
+  { value: 'pai', label: 'Pai', role: 'guardian' },
+  { value: 'tutor_legal', label: 'Tutor(a) legal', role: 'guardian' },
+  { value: 'curador', label: 'Curador(a)', role: 'guardian' },
+  { value: 'outro_responsavel_legal', label: 'Outro responsável legal', role: 'guardian' },
+];
+
+export const esignRelationsFor = (role) => ESIGN_RELATIONS.filter((item) => item.role === role);
+export const esignRelationLabel = (value) => labelOf(ESIGN_RELATIONS, value);
+
+// O banco confere a identidade (código + CPF) e trava o pedido no 5º erro
+// (esign_portal_check_signer). Daqui só se mostra quantas tentativas restam.
+export const ESIGN_MAX_ATTEMPTS = 5;
+
+// Medidas da assinatura desenhada (esign_portal_sign): o banco recusa fora delas.
+export const ESIGN_SIGNATURE_LIMITS = {
+  minBytes: 1000,
+  maxBytes: 153600,
+  minWidth: 100,
+  maxWidth: 1600,
+  minHeight: 40,
+  maxHeight: 800,
+};
+
+// Frases da página do link para o que o banco diz sobre o pedido. Sem
+// "culpa" para quem abre: o pedido está fechado por algum motivo e a
+// clínica resolve.
+export const ESIGN_PORTAL_STATE_MESSAGES = {
+  not_found: 'Este link não é válido. Peça um novo à clínica.',
+  expired: 'O prazo deste documento terminou. Fale com a clínica para receber um novo link.',
+  not_yet: 'Este documento ainda não está disponível. Tente de novo mais tarde.',
+  locked: 'O acesso a este documento foi bloqueado depois de muitas tentativas. Fale com a clínica para liberar.',
+  refused: 'Você registrou que não concorda com este documento. Se mudou de ideia, fale com a clínica.',
+  cancelled: 'Este pedido foi cancelado pela clínica.',
+  superseded: 'Este documento foi substituído por uma versão mais nova. Fale com a clínica para receber o novo link.',
+  unavailable: 'Não foi possível conferir os dados agora. Fale com a clínica.',
+  signed: 'Este documento já foi assinado.',
+};
+
+export const esignPortalStateMessage = (status) => ESIGN_PORTAL_STATE_MESSAGES[status] || '';
+
+// O que falta no cadastro (códigos de `blocked` do portal) em frase para quem
+// abre o link. Nunca diz qual é o dado, só que a clínica precisa completar.
+export const ESIGN_PORTAL_BLOCKED_MESSAGE =
+  'A clínica ainda precisa completar o seu cadastro para você poder assinar. Fale com a clínica e abra este link de novo.';
 
 // Formas de envio do pedido (esign_dispatch → p_scope.mode).
 export const ESIGN_DISPATCH_MODES = [
@@ -248,4 +302,60 @@ export function canCopyEsignLink(request) {
 /** O pedido tem pendência de cadastro que impede a assinatura? */
 export function esignRequestBlocked(request) {
   return Array.isArray(request?.missing) && request.missing.length > 0;
+}
+
+// ---------- código de acesso e CPF (página do link) ----------
+
+/** Só dígitos do CPF, até 11. */
+export function cpfDigits(value) {
+  return String(value ?? '').replace(/\D/g, '').slice(0, 11);
+}
+
+/** "11144477735" → "111.444.777-35" enquanto digita. */
+export function formatCpfInput(value) {
+  const d = cpfDigits(value);
+  if (d.length <= 3) return d;
+  if (d.length <= 6) return `${d.slice(0, 3)}.${d.slice(3)}`;
+  if (d.length <= 9) return `${d.slice(0, 3)}.${d.slice(3, 6)}.${d.slice(6)}`;
+  return `${d.slice(0, 3)}.${d.slice(3, 6)}.${d.slice(6, 9)}-${d.slice(9)}`;
+}
+
+/** Dígitos verificadores do CPF (só uma ajuda antes de enviar; o banco confere de novo). */
+export function isValidCpf(value) {
+  const d = cpfDigits(value);
+  if (d.length !== 11 || /^(\d)\1{10}$/.test(d)) return false;
+  const digit = (len) => {
+    let sum = 0;
+    for (let i = 0; i < len; i += 1) sum += Number(d[i]) * (len + 1 - i);
+    const rest = (sum * 10) % 11;
+    return rest === 10 ? 0 : rest;
+  };
+  return digit(9) === Number(d[9]) && digit(10) === Number(d[10]);
+}
+
+// Alfabeto do código da Área do Paciente (sem 0, 1, I, O): o mesmo do banco.
+const ACCESS_CODE_CHARS = /[^2-9A-HJ-NP-Z]/g;
+
+/** Código de acesso ("k7m2pq" → "K7M-2PQ"): maiúsculas, sem letra que não existe, com hífen. */
+export function formatAccessCodeInput(value) {
+  const clean = String(value ?? '').toUpperCase().replace(ACCESS_CODE_CHARS, '').slice(0, 6);
+  return clean.length > 3 ? `${clean.slice(0, 3)}-${clean.slice(3)}` : clean;
+}
+
+export const isCompleteAccessCode = (value) => /^[2-9A-HJ-NP-Z]{3}-[2-9A-HJ-NP-Z]{3}$/.test(String(value ?? ''));
+
+/** O nome de quem assina precisa de pelo menos duas palavras e 5 letras (esign_portal_sign). */
+export function esignNameProblem(value) {
+  const name = String(value ?? '').replace(/\s+/g, ' ').trim();
+  if (name.split(' ').filter(Boolean).length < 2 || name.length < 5) {
+    return 'Escreva o nome completo, com nome e sobrenome.';
+  }
+  return null;
+}
+
+/** "Maria" (nome do paciente) → frase de cabeçalho conforme quem assina. */
+export function esignSignerHeading(role, patientFirstName) {
+  const name = String(patientFirstName || '').trim();
+  if (role === 'guardian') return name ? `Documento para o responsável por ${name}` : 'Documento para o responsável';
+  return name ? `Documento para ${name}` : 'Documento para o paciente';
 }

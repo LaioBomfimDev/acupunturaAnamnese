@@ -1,6 +1,7 @@
 // ============================================================
 // SERVICE: Documentos e assinaturas eletrônicas (lado da administração)
-// Migração: supabase/migrations/20261210b_assinaturas_parte1.sql
+// Migrações: supabase/migrations/20261210b_assinaturas_parte1.sql (base) e
+//            supabase/migrations/20261210c_assinaturas_parte2.sql (assinatura)
 //
 // Tudo passa pelas RPCs `esign_*` (as tabelas não têm leitura direta, RLS
 // ligada e sem policy). Administração faz tudo; recepção só lê a lista e
@@ -9,15 +10,18 @@
 // lista vazia calada.
 //
 // O que NÃO passa por aqui: o lado do paciente (leitura, confirmação de
-// identidade, assinatura), que é a parte 2.
+// identidade, assinatura), que fala só com a Edge Function esign-portal
+// (services/esignPortalService.js). Daqui a administração baixa o que foi
+// assinado, libera pedido travado e lê dúvidas e recusas.
 // ============================================================
 
 import { supabase } from '../lib/supabase';
 import { bytesToBase64, esignLinkUrl } from '../utils/esign';
 
 export const ESIGN_MIGRATION_HINT =
-  'Documentos e assinaturas ainda não existem no banco. Aplique a migração '
-  + 'supabase/migrations/20261210b_assinaturas_parte1.sql no Supabase.';
+  'Documentos e assinaturas ainda não existem no banco. Aplique as migrações '
+  + 'supabase/migrations/20261210b_assinaturas_parte1.sql e '
+  + '20261210c_assinaturas_parte2.sql no Supabase.';
 
 export function isMissingEsignSchema(error) {
   const text = [error?.message, error?.details, error?.hint, error?.code].filter(Boolean).join(' ');
@@ -144,4 +148,27 @@ export async function renewEsignRequest({ requestId, dueOn = null }) {
 /** Confere a cadeia de hash da trilha. { ok, events, first_broken_seq, head_hash } */
 export async function verifyEsignChain() {
   return call('esign_verify_chain', {}, 'Não foi possível conferir a trilha.');
+}
+
+// ---------- o que foi assinado (parte 2) ----------
+
+/**
+ * PDF final assinado (`kind: 'final'`) ou relatório de evidências
+ * (`kind: 'evidence'`; leva CPF inteiro, IP e aparelho). Só a administração;
+ * cada leitura entra na trilha. Devolve { pdf_base64, sha256, file_name }.
+ */
+export async function readEsignFinal({ requestId, kind = 'final' }) {
+  if (kind !== 'final' && kind !== 'evidence') throw new Error('Escolha o PDF final ou o relatório de evidências.');
+  return call('esign_read_final', { p_request_id: requestId, p_kind: kind }, 'Não foi possível abrir o arquivo.');
+}
+
+/** Destrava um pedido bloqueado depois de 5 erros de identidade (só a administração). */
+export async function releaseEsignRequest({ requestId }) {
+  await call('esign_release_request', { p_request_id: requestId }, 'Não foi possível liberar o pedido.');
+}
+
+/** Dúvidas (até 3) e recusa de um pedido, com o motivo escrito por quem abriu o link. */
+export async function listEsignResponses({ requestId }) {
+  const data = await call('esign_read_responses', { p_request_id: requestId }, 'Não foi possível abrir as respostas.');
+  return Array.isArray(data) ? data : [];
 }

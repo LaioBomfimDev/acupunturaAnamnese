@@ -205,12 +205,20 @@ test('configuração versionada libera JWT só para as functions deliberadamente
     config,
     /\[functions\.online-consultation\][\s\S]*?verify_jwt\s*=\s*false/,
   );
+  // Assinatura eletrônica (10/12/2026, parte 2): o paciente ou responsável
+  // abre o link do documento sem conta; o token (SHA-256 no banco), o código de
+  // acesso + CPF, os limites e as travas ficam dentro do handler. Revisada em
+  // esign-parte2.test.mjs.
+  assert.match(
+    config,
+    /\[functions\.esign-portal\][\s\S]*?verify_jwt\s*=\s*false/,
+  );
   // KEYS-1 (ACUP-022, 09/11/2026): com a chave publishable nova (não é JWT)
   // o gateway barraria antes do código, então TODA função publicada tem
   // verify_jwt = false e a porta é o handler. O alarme de "superfície sem
   // autenticação nova" mudou para edge-supabase-keys.test.mjs: lá cada função
   // sem verify_jwt precisa conferir a sessão no código ou estar na lista
-  // fechada de públicas, com motivo. A lista de lá é exatamente estas sete.
+  // fechada de públicas, com motivo. A lista de lá é exatamente estas oito.
 
   const functionsDir = new URL('../../../supabase/functions/', import.meta.url);
   const published = (await fs.readdir(functionsDir, { withFileTypes: true }))
@@ -220,7 +228,7 @@ test('configuração versionada libera JWT só para as functions deliberadamente
   const publicList = keysTest.match(/const PUBLIC_FUNCTIONS = \{([\s\S]*?)\r?\n\};/)?.[1] || '';
   assert.deepEqual(
     [...publicList.matchAll(/^ {2}'([a-z-]+)': \{/gm)].map(m => m[1]).sort(),
-    ['confirm-appointment', 'interview-link', 'login-with-identifier', 'online-consultation', 'patient-portal', 'public-agenda', 'satisfaction-survey'],
+    ['confirm-appointment', 'esign-portal', 'interview-link', 'login-with-identifier', 'online-consultation', 'patient-portal', 'public-agenda', 'satisfaction-survey'],
   );
 });
 

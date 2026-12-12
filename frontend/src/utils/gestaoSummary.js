@@ -12,6 +12,7 @@
 import { isHeldOrScheduledAppointment } from './gestaoDashboard.js';
 import { surveyPeriodRange } from './gestaoSurveys.js';
 import { sendsTabSummary } from './patientForms.js';
+import { summarizeEsignCounts } from './esign.js';
 
 export const SUMMARY_MISSED_DAYS = 30;
 export const SUMMARY_RETURN_DAYS = 30;
@@ -120,6 +121,18 @@ function acessosTile(logs, now) {
   return { value: count, line: count === 1 ? 'entrada no sistema hoje' : 'entradas no sistema hoje', tone: '' };
 }
 
+function assinaturasTile(counts) {
+  if (!counts) return { value: null, line: 'não deu para carregar os pedidos de assinatura', tone: '' };
+  const { total, open, expired } = summarizeEsignCounts(counts);
+  if (!total) return { value: 0, line: 'nenhum pedido de assinatura ainda', tone: '' };
+  if (!open) return { value: 0, line: 'nenhum pedido sem resposta', tone: '' };
+  return {
+    value: open,
+    line: expired ? `sem resposta · ${expired} com prazo vencido` : 'sem resposta',
+    tone: expired ? 'warning' : '',
+  };
+}
+
 /**
  * Quadros do Resumo a partir das listas carregadas. Lista ausente
  * (`null`/`undefined`) = aquela busca falhou: só o quadro dela fica sem
@@ -132,6 +145,7 @@ export function buildGestaoSummary({
   assignments = null,
   members = null,
   accessLogs = null,
+  esignCounts = null,
   now = new Date(),
 } = {}) {
   return {
@@ -143,6 +157,7 @@ export function buildGestaoSummary({
     profissionais: profissionaisTile(members),
     acessos: acessosTile(accessLogs, now),
     documentos: { value: null, display: '', line: 'Escrever no papel da instituição', tone: '' },
+    assinaturas: assinaturasTile(esignCounts),
   };
 }
 

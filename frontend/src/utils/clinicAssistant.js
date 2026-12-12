@@ -46,6 +46,7 @@ export const ASSISTANT_SECTION_LINKS = {
   profissionais: { screen: 'gestao', label: 'Profissionais' },
   acessos: { screen: 'gestao', label: 'Acessos' },
   documentos: { screen: 'gestao', label: 'Documentos timbrados', everyone: true },
+  assinaturas: { screen: 'gestao', label: 'Documentos e assinaturas' },
   personalizar: { screen: 'gestao', label: 'Personalizar', everyone: true },
   acessopaciente: { screen: 'gestao', label: 'Acesso do paciente' },
   ia: { screen: 'gestao', label: 'IA do mês' },

@@ -122,7 +122,7 @@ test('Gestão: menu agrupado na ordem combinada, toda aba num grupo só', () => 
     { side: 'gestao', label: 'Atendimentos', ids: ['indicadores', 'faltosos', 'retornos', 'pesquisa'] },
     { side: 'gestao', label: 'Área do Paciente', ids: ['importaveis'] },
     { side: 'gestao', label: 'Equipe', ids: ['profissionais', 'acessos'] },
-    { side: 'gestao', label: 'Documentos', ids: ['documentos'] },
+    { side: 'gestao', label: 'Documentos', ids: ['documentos', 'assinaturas'] },
     { side: 'configuracoes', label: 'Instituição', ids: ['personalizar', 'acessopaciente', 'ia'] },
     { side: 'configuracoes', label: 'Sua conta', ids: ['cadastro'] },
   ]);

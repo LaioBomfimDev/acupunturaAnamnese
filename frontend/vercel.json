@@ -21,6 +21,10 @@
       "destination": "/index.html"
     },
     {
+      "source": "/documento",
+      "destination": "/index.html"
+    },
+    {
       "source": "/consulta-online",
       "destination": "/index.html"
     },

@@ -3,6 +3,7 @@ import { listClinicMembers } from './clinicMembersService';
 import { listClinicAccessLogs } from './clinicAccessLogService';
 import { listSatisfactionSurveys } from './satisfactionSurveyService';
 import { listAssignments } from './patientPortalService';
+import { listEsignRequests } from './esignService';
 import { SUMMARY_RETURN_DAYS, buildGestaoSummary, summaryAppointmentRange } from '../utils/gestaoSummary';
 
 /**
@@ -20,9 +21,12 @@ export async function loadGestaoSummary({ now = new Date() } = {}) {
     listAssignments(),
     listClinicMembers(),
     listClinicAccessLogs({ limit: 100 }),
+    listEsignRequests({ limit: 1 }),
   ]);
-  const [appointments, returns, surveys, assignments, members, accessLogs] = settled
+  const [appointments, returns, surveys, assignments, members, accessLogs, esign] = settled
     .map(result => (result.status === 'fulfilled' ? result.value : null));
 
-  return buildGestaoSummary({ appointments, returns, surveys, assignments, members, accessLogs, now });
+  return buildGestaoSummary({
+    appointments, returns, surveys, assignments, members, accessLogs, esignCounts: esign?.counts ?? null, now,
+  });
 }

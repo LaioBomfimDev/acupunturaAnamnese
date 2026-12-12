@@ -224,6 +224,33 @@ export const GESTAO_HELP = {
       'O logo e a cor do papel timbrado vêm da aba Personalizar.',
     ],
   },
+  assinaturas: {
+    title: 'Documentos e assinaturas',
+    summary: 'Documentos em PDF que a clínica manda para o paciente ou o responsável ler e assinar pelo celular, com registro de tudo o que aconteceu.',
+    actions: [
+      'Em “Documentos”, “+ Novo documento”: dar título, categoria, versão, quando passa a valer e anexar o PDF (até 5 MB). Fica como rascunho até ser publicado.',
+      '“Revisar e publicar”: conferir o texto das duas declarações e o PDF, digitar “publicar” e confirmar. Depois de publicada, a versão não muda mais; para corrigir, “Nova versão”.',
+      '“Enviar para assinar”: escolher o documento, para quem (pacientes escolhidos, todos os ativos, uma especialidade ou quem assinou a versão anterior), quem assina e o prazo. O sistema só cria os pedidos.',
+      'Em “Pedidos sem resposta”: acompanhar cada pedido, copiar a mensagem com o link e mandar você mesmo pelo WhatsApp, renovar o prazo, liberar um pedido bloqueado, cancelar, ler o motivo de uma recusa ou dúvida e baixar o PDF assinado.',
+      '“Baixar lista (planilha)” leva a lista filtrada para o Excel, sem CPF, código nem link.',
+      'Em “Conferir provas”: conferir se a trilha de registros está íntegra e procurar um arquivo pelo código SHA-256.',
+    ],
+    reading: [
+      'Pendente = o link foi criado e ainda não foi aberto. Visualizado = o paciente abriu e ainda não assinou. Assinado, Recusado, Expirado (passou do prazo) e Cancelado fecham o pedido.',
+      'Abaixo do nome do paciente aparecem as pendências: cadastro incompleto (CPF, data de nascimento, responsável), pedido bloqueado por erros de código ou CPF e código de acesso bloqueado na Área do Paciente.',
+      'O paciente assina com o código de acesso da Área do Paciente e o CPF de quem assina, conferidos com o cadastro. É assinatura eletrônica simples, sem certificado digital.',
+      'Um traço no lugar do número nas abas = não deu para carregar agora; nunca é zero.',
+    ],
+    access: [
+      'Só a administração da instituição cadastra, publica, envia, renova, libera, cancela, baixa os PDFs assinados e confere as provas.',
+      'O relatório de evidências leva o CPF inteiro, o IP e o aparelho de quem assinou: baixe só quando precisar.',
+    ],
+    notes: [
+      'Nada é enviado pelo sistema. O link vai pelo WhatsApp, mandado por uma pessoa da clínica, e só abre com o código de acesso do paciente.',
+      'Quando um documento é enviado “pela idade” e o paciente tem menos de 18 anos, quem assina é o responsável cadastrado na ficha dele.',
+      'Não achar um arquivo em “Conferir provas” não prova que ele seja falso: pode ser de outra origem ou um assinado que ainda não foi gerado.',
+    ],
+  },
   personalizar: {
     title: 'Personalizar',
     summary: 'A aparência da instituição no sistema, nos documentos e nos links do paciente: cor da tela, cor do papel timbrado, logo e cor dos links.',

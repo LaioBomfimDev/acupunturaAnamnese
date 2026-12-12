@@ -57,6 +57,11 @@ const Importaveis = lazy(() => import('../patientForms/Importaveis')
 const UsoIA = lazy(() => import('./UsoIA')
   .then(module => ({ default: module.UsoIA })));
 
+// Documentos e assinaturas (11/12/2026, opção C): painel da administração
+// dos documentos que o paciente lê e assina pelo link. Só carrega ao abrir.
+const EsignPanel = lazy(() => import('../esign/EsignPanel')
+  .then(module => ({ default: module.EsignPanel })));
+
 // ============================================================
 // Gestão da instituição — relatórios operacionais (Fase 8)
 //
@@ -80,6 +85,7 @@ const SECTIONS = [
   { id: 'profissionais', label: 'Profissionais' },
   { id: 'acessos', label: 'Acessos' },
   { id: 'documentos', label: 'Documentos timbrados' },
+  { id: 'assinaturas', label: 'Documentos e assinaturas' },
   { id: 'personalizar', label: 'Personalizar' },
   { id: 'acessopaciente', label: 'Acesso do paciente' },
   { id: 'ia', label: 'IA do mês' },
@@ -103,7 +109,7 @@ const SECTION_GROUPS = [
   { side: 'gestao', label: 'Atendimentos', ids: ['indicadores', 'faltosos', 'retornos', 'pesquisa'] },
   { side: 'gestao', label: 'Área do Paciente', ids: ['importaveis'] },
   { side: 'gestao', label: 'Equipe', ids: ['profissionais', 'acessos'] },
-  { side: 'gestao', label: 'Documentos', ids: ['documentos'] },
+  { side: 'gestao', label: 'Documentos', ids: ['documentos', 'assinaturas'] },
   { side: 'configuracoes', label: 'Instituição', ids: ['personalizar', 'acessopaciente', 'ia'] },
   { side: 'configuracoes', label: 'Sua conta', ids: ['cadastro'] },
 ];
@@ -139,6 +145,9 @@ const TAB_ICONS = {
   ),
   documentos: (
     <><path d="M12 3v10" /><path d="m8 9 4 4 4-4" /><path d="M5 17v2a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-2" /></>
+  ),
+  assinaturas: (
+    <><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8Z" /><path d="M14 3v5h5" /><path d="m8.5 16 1.6-1.6 1.4 1.4 2.5-2.7" /></>
   ),
   personalizar: (
     <><path d="M12 3a9 9 0 1 0 0 18c1.1 0 1.7-.9 1.4-1.9-.3-.9.3-1.8 1.3-1.8H17a4 4 0 0 0 4-4c0-5.1-4-10.3-9-10.3Z" /><circle cx="7.5" cy="11" r="1" /><circle cx="10" cy="7" r="1" /><circle cx="14.5" cy="7" r="1" /></>
@@ -1554,6 +1563,12 @@ export function RelatoriosGestao({ profile, initialSection = null, onOpenBirthda
         {section === 'documentos' && (
           <Suspense fallback={<p className="gt-note">Carregando documentos…</p>}>
             <DocumentosTimbrados therapistProfile={profile} />
+          </Suspense>
+        )}
+
+        {section === 'assinaturas' && (
+          <Suspense fallback={<p className="gt-note">Carregando documentos e assinaturas…</p>}>
+            <EsignPanel canManage={isClinicAdmin} clinicName={clinicName} />
           </Suspense>
         )}
 

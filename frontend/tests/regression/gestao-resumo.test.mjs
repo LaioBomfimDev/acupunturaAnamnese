@@ -109,3 +109,14 @@ test('Resumo é a primeira aba do lado Gestão, com ajuda, números no menu e í
   assert.match(css, /@media \(max-width: 1024px\) \{\r?\n\s+\.gt--index \.gt-nav \{\r?\n\s+display: none;\r?\n\s+\}\r?\n\r?\n\s+\.gt--index button\.hub-back\.gt-back-summary \{\r?\n\s+display: flex;/);
   assert.match(css, /\.gt-resumo \{\r?\n\s+grid-template-columns: repeat\(2, minmax\(0, 1fr\)\);/);
 });
+
+test('quadro de Documentos e assinaturas: traço quando não carregou, número dos pedidos sem resposta quando carregou', () => {
+  assert.equal(summary.summaryDisplay(summary.buildGestaoSummary({ esignCounts: null }).assinaturas), '–');
+  assert.equal(summary.buildGestaoSummary({ esignCounts: null }).assinaturas.value, null);
+  assert.deepEqual(summary.buildGestaoSummary({ esignCounts: { total: 0 } }).assinaturas, { value: 0, line: 'nenhum pedido de assinatura ainda', tone: '' });
+  assert.deepEqual(summary.buildGestaoSummary({ esignCounts: { total: 4, signed: 4 } }).assinaturas, { value: 0, line: 'nenhum pedido sem resposta', tone: '' });
+  assert.deepEqual(summary.buildGestaoSummary({ esignCounts: { total: 5, pending: 2, viewed: 1, signed: 1, expired: 1 } }).assinaturas, {
+    value: 3, line: 'sem resposta · 1 com prazo vencido', tone: 'warning',
+  });
+  assert.deepEqual(summary.buildGestaoSummary({ esignCounts: { total: 2, pending: 2 } }).assinaturas, { value: 2, line: 'sem resposta', tone: '' });
+});

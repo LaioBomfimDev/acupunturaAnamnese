@@ -8,7 +8,11 @@ const dist = path.join(root, 'dist');
 const assets = path.join(dist, 'assets');
 const maxMainRaw = Number(process.env.BUNDLE_MAIN_RAW_MAX || 1_900_000);
 const maxMainGzip = Number(process.env.BUNDLE_MAIN_GZIP_MAX || 500_000);
-const maxTotalGzip = Number(process.env.BUNDLE_TOTAL_JS_GZIP_MAX || 2_000_000);
+// Total de JavaScript (gzip, só *.js). 11/12/2026: de 2.000.000 para 2.100.000
+// por causa do leitor de PDF da página de assinatura (pdf.js, ~152 KB gzip).
+// Ele é um pedaço à parte (lazy) que só baixa quem abre o link /documento: o
+// bundle principal NÃO mudou de limite (maxMainRaw e maxMainGzip acima).
+const maxTotalGzip = Number(process.env.BUNDLE_TOTAL_JS_GZIP_MAX || 2_100_000);
 
 const html = await readFile(path.join(dist, 'index.html'), 'utf8');
 const mainMatch = html.match(/<script[^>]+src=["']\/?([^"']+\.js)["']/i);

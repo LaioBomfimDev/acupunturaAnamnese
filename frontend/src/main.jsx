@@ -33,10 +33,15 @@ const OnlineConsultationPage = lazy(() => import('./OnlineConsultationPage.jsx')
 // eslint-disable-next-line react-refresh/only-export-components
 const OnlineRoomPage = lazy(() => import('./components/online/OnlineRoomPage.jsx'))
 
+// Documento para assinar (11/12/2026): carrega à parte, só para quem abre o link.
+// eslint-disable-next-line react-refresh/only-export-components
+const EsignDocumentPage = lazy(() => import('./EsignDocumentPage.jsx'))
+
 installGlobalErrorTelemetry()
 
 // Pesquisa de satisfação, confirmação de agendamento, agenda pública,
-// Área do Paciente e link de entrevista: links públicos, sem login.
+// Área do Paciente, link de entrevista e documento para assinar: links
+// públicos, sem login.
 // Curto-circuita ANTES de montar AuthProvider/PatientProvider — quem abre
 // esses links não tem conta no sistema (o paciente entra pela Edge
 // Function patient-portal; quem responde a entrevista, por interview-link).
@@ -46,6 +51,8 @@ const isPublicConfirmRoute = path === '/confirmar-agendamento'
 const isPublicAgendaRoute = path === '/agenda-publica'
 const isPublicPatientPortalRoute = path === '/area-do-paciente'
 const isPublicInterviewRoute = path === '/entrevista'
+// Documento para assinar (11/12/2026): o link leva só o token, no #.
+const isPublicEsignRoute = path === '/documento'
 const isPublicOnlineConsultationRoute = path === '/consulta-online'
 // Sala de quem atende: com login (AuthProvider), mas em página própria,
 // porque só /consulta-online e /sala-online liberam câmera e microfone.
@@ -73,6 +80,10 @@ createRoot(document.getElementById('root')).render(
       <PatientPortalPage />
     ) : isPublicInterviewRoute ? (
       <InterviewLinkPage />
+    ) : isPublicEsignRoute ? (
+      <Suspense fallback={null}>
+        <EsignDocumentPage />
+      </Suspense>
     ) : (
       <AuthProvider>
         <PatientProvider>

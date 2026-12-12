@@ -334,10 +334,10 @@ test('CPF: mascarado no PDF entregue, inteiro só no relatório de evidências',
   assert.equal(pdf.maskCpf(null), '***.***.***-**');
   assert.equal(pdf.formatCpf('11144477735'), '111.444.777-35');
   assert.equal(pdf.formatCpf('1234'), '');
-  const finalSource = /export async function buildFinalPdf[\s\S]*?\n}\n/.exec(pdfSource)[0];
+  const finalSource = /export async function buildFinalPdf[\s\S]*?\r?\n}\r?\n/.exec(pdfSource)[0];
   assert.doesNotMatch(finalSource, /formatCpf\(|input\.signer_cpf\b(?!\))/, 'o PDF entregue só usa o CPF por maskCpf');
   assert.match(finalSource, /maskCpf\(input\.signer_cpf\)/);
-  const evidenceSource = /export async function buildEvidencePdf[\s\S]*?\n}\n/.exec(pdfSource)[0];
+  const evidenceSource = /export async function buildEvidencePdf[\s\S]*?\r?\n}\r?\n/.exec(pdfSource)[0];
   assert.match(evidenceSource, /formatCpf\(input\.signer_cpf\)/);
 });
 

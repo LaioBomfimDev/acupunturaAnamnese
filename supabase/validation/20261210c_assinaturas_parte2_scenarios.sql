@@ -44,7 +44,7 @@ ON CONFLICT (id) DO NOTHING;
 
 INSERT INTO public.clinics (id, name, brand_color, portal_link_color) VALUES
   ('c9000000-0000-4000-8000-000000000001', 'Clínica Validação Assinaturas 2', '#0F766E', NULL),
-  ('c9000000-0000-4000-8000-000000000002', 'Outra Clínica Assinaturas 2', NULL, NULL);
+  ('c9000000-0000-4000-8000-000000000002', 'Outra Clínica Assinaturas 2', '#1D4ED8', NULL);
 
 INSERT INTO public.profiles (id, email, full_name, role, clinic_id, is_active, must_change_password, profession, disciplines)
 VALUES

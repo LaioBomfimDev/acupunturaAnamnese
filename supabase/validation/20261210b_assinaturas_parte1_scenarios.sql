@@ -70,9 +70,16 @@ VALUES
   ('b9000000-0000-4000-8000-000000000007', 'a9000000-0000-4000-8000-000000000003', 'c9000000-0000-4000-8000-000000000001', 'Sem Nascimento',      NULL,              '52998224725', NULL, NULL, NULL, NULL),
   ('b9000000-0000-4000-8000-000000000008', 'a9000000-0000-4000-8000-000000000004', 'c9000000-0000-4000-8000-000000000002', 'Paciente de Outra',   DATE '1992-02-02', '52998224725', NULL, NULL, NULL, NULL);
 
+-- Matrícula nasce com sessão: o gatilho de produção (set_enrollment_defaults) recusa INSERT sem
+-- sessão. Uma sessão de serviço em nome do profissional basta; o banco de teste sem esse gatilho
+-- ignora a linha. A sessão é limpa logo depois.
+SELECT set_config('request.jwt.claims', '{"sub":"a9000000-0000-4000-8000-000000000003","role":"service_role"}', TRUE);
+
 INSERT INTO public.patient_enrollments (patient_id, clinic_id, discipline, status) VALUES
   ('b9000000-0000-4000-8000-000000000003', 'c9000000-0000-4000-8000-000000000001', 'psicologia', 'active'),
   ('b9000000-0000-4000-8000-000000000001', 'c9000000-0000-4000-8000-000000000001', 'nutricao', 'active');
+
+SELECT set_config('request.jwt.claims', '', TRUE);
 
 -- ---------- 14. nenhum acesso direto às tabelas ----------
 SET LOCAL ROLE authenticated;
